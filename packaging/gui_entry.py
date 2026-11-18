@@ -1,0 +1,28 @@
+"""Start point of the packaged Windows program (PDFAccess.exe).
+
+A windowed program has no console, so sys.stdout and sys.stderr are None. Some libraries print, and
+printing to None crashes, so point them at a bin first.
+"""
+import os
+import sys
+
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
+
+if sys.platform == "win32":
+    # Java is a console program. Without this, a black window flashes up every time it starts.
+    import subprocess
+    _original_init = subprocess.Popen.__init__
+
+    def _quiet_init(self, *args, **kwargs):
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | 0x08000000      # CREATE_NO_WINDOW
+        _original_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = _quiet_init
+
+from pdfaccess.gui import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main())

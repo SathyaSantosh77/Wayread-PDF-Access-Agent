@@ -1,0 +1,62 @@
+import pytest
+
+from pdfaccess.describe import describe_bar
+
+SALES = {"type": "bar", "title": "Quarterly sales", "x_label": "Quarter", "y_label": "Sales (thousands)",
+         "categories": ["Q1", "Q2", "Q3", "Q4"], "values": [12, 18, 9, 20]}
+
+
+def test_says_what_kind_of_chart_and_its_title():
+    text = describe_bar(SALES)
+    assert "bar chart" in text.lower()
+    assert "Quarterly sales" in text
+
+
+def test_names_both_axes():
+    text = describe_bar(SALES)
+    assert "Quarter" in text
+    assert "Sales (thousands)" in text
+
+
+def test_gives_every_category_with_its_value():
+    text = describe_bar(SALES)
+    for name, value in zip(SALES["categories"], SALES["values"]):
+        assert f"{name}" in text and f"{value}" in text
+
+
+def test_reports_highest_and_lowest():
+    text = describe_bar(SALES)
+    assert "highest" in text.lower() and "Q4" in text
+    assert "lowest" in text.lower() and "Q3" in text
+
+
+def test_never_invents_a_trend():
+    text = describe_bar(SALES).lower()
+    for word in ("trend", "increase", "decrease", "grow", "decline", "majority"):
+        assert word not in text
+
+
+def test_whole_numbers_have_no_decimal_point():
+    assert "12.0" not in describe_bar(SALES)
+
+
+def test_tie_for_highest_names_every_tied_bar():
+    data = dict(SALES, values=[20, 5, 20, 7])
+    text = describe_bar(data)
+    assert "Q1" in text and "Q3" in text
+
+
+def test_single_bar_does_not_claim_highest_and_lowest():
+    data = dict(SALES, categories=["Q1"], values=[12])
+    text = describe_bar(data).lower()
+    assert "highest" not in text and "lowest" not in text
+
+
+@pytest.mark.parametrize("bad", [
+    {"categories": [], "values": []},
+    {"categories": ["a", "b"], "values": [1]},
+    {"categories": ["a"], "values": ["x"]},
+])
+def test_unusable_data_raises_value_error(bad):
+    with pytest.raises(ValueError):
+        describe_bar(dict(SALES, **bad))

@@ -1,0 +1,268 @@
+import pikepdf
+import pytest
+from PIL import Image
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
+
+from pdfaccess.chart_model import BadModelAnswer, ModelUnavailable
+from pdfaccess.describe import describe
+from pdfaccess.nodes import describe_charts as node
+from pdfaccess.nodes.placeholders import placeholder_figures
+from pdfaccess.pdf_images import find_images
+
+PLACEHOLDER = "Image on page {}. No description available yet."
+BAR = {"type": "bar", "title": "T", "x_label": "Faculty", "y_label": "Students",
+       "categories": ["Science", "Arts"], "values": [1200, 900]}
+
+
+def make_pdf(path, pictures_per_page, figure_pages):
+    """pictures_per_page: for each page, how many pictures to draw. figure_pages: page of each tagged Figure."""
+    picture = ImageReader(Image.new("RGB", (60, 40), "steelblue"))
+    pdf = canvas.Canvas(str(path), pagesize=letter)
+    for count in pictures_per_page:
+        pdf.drawString(72, 72, "some text")
+        for index in range(count):
+            pdf.drawImage(picture, 100, 150 + index * 200, width=200, height=120)
+        pdf.showPage()
+    pdf.save()
+    with pikepdf.open(str(path), allow_overwriting_input=True) as doc:
+        kids = []
+        for page in figure_pages:
+            elem = pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Figure, Pg=doc.pages[page - 1].obj,
+                                      Alt=pikepdf.String(PLACEHOLDER.format(page)))
+            kids.append(doc.make_indirect(elem))
+        top = doc.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document,
+                                                   K=pikepdf.Array(kids)))
+        doc.Root.StructTreeRoot = doc.make_indirect(
+            pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot, K=pikepdf.Array([top])))
+        doc.save(str(path))
+    return str(path)
+
+
+def state_for(path, **extra):
+    state = {"working_pdf": path, "images": find_images(path), "agent_issues": [], "notes": []}
+    state.update(extra)
+    return state
+
+
+def alts(path):
+    with pikepdf.open(path) as doc:
+        top = doc.Root.StructTreeRoot.K[0]
+        return [str(kid.Alt) for kid in top.K]
+
+
+def ids(result):
+    return [issue["id"] for issue in result["agent_issues"]]
+
+
+@pytest.fixture
+def ask(monkeypatch):
+    """Replace the model call. Set ask.answers to a list: each item is a dict to return or an exception to raise."""
+    class Fake:
+        answers, calls = [], 0
+
+        def __call__(self, image_bytes, **options):
+            self.calls += 1
+            self.options = options
+            assert image_bytes.startswith(b"\x89PNG")
+            answer = self.answers[self.calls - 1]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+    fake = Fake()
+    monkeypatch.setattr(node, "ask_chart_data", fake)
+    return fake
+
+
+def test_no_pictures_means_the_model_is_never_contacted(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [0], [])
+    assert node.describe_charts(state_for(path)) == {}
+    assert ask.calls == 0
+
+
+def test_switched_off_means_the_model_is_never_contacted(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    assert node.describe_charts(state_for(path, describe=False)) == {}
+    assert ask.calls == 0
+
+
+def test_a_picture_paired_with_a_figure_gets_an_ai_labelled_description(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [BAR]
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == [describe(BAR)]
+    assert result["placeholders_pending"] == 0
+    assert result["charts_described"] == 1
+    assert "agent:chart-descriptions-pending" not in ids(result)
+    assert any("AI" in note for note in result["notes"])
+
+
+def test_the_chosen_model_and_host_are_passed_on(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [BAR]
+    node.describe_charts(state_for(path, model="qwen2.5vl:3b", ollama_host="http://example:1"))
+    assert ask.options == {"model": "qwen2.5vl:3b", "host": "http://example:1"}
+
+
+def test_model_not_available_keeps_the_placeholder_and_stops_asking(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [2], [1, 1])
+    ask.answers = [ModelUnavailable("The model 'x' is not installed. Install it with: ollama pull x")]
+    result = node.describe_charts(state_for(path))
+    assert ask.calls == 1                                  # it did not try the second picture
+    assert alts(path) == [PLACEHOLDER.format(1)] * 2
+    assert "agent:chart-model-unavailable" in ids(result)
+    assert "ollama pull x" in " ".join(i["description"] for i in result["agent_issues"])
+    assert result["placeholders_pending"] == 2
+
+
+def test_an_unusable_answer_keeps_that_placeholder_and_the_page_is_reported(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [BadModelAnswer("not json")]
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == [PLACEHOLDER.format(1)]
+    assert "agent:chart-not-read" in ids(result)
+
+
+def test_a_picture_that_is_not_a_known_chart_type_keeps_its_placeholder(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "other"}]
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == [PLACEHOLDER.format(1)]
+    assert "agent:chart-type-unsupported" in ids(result)
+
+
+def test_a_known_type_with_unusable_numbers_counts_as_not_read(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "bar", "categories": ["a"], "values": [1, 2]}]      # lengths do not match
+    result = node.describe_charts(state_for(path))
+    assert "agent:chart-not-read" in ids(result)
+
+
+def test_different_counts_on_a_page_means_nothing_is_written_and_the_page_is_reported(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [2], [1])
+    result = node.describe_charts(state_for(path))
+    assert ask.calls == 0
+    assert alts(path) == [PLACEHOLDER.format(1)]
+    skipped = [i for i in result["agent_issues"] if i["id"] == "agent:chart-pages-skipped"]
+    assert skipped and "1" in skipped[0]["description"]
+
+
+def test_one_bad_picture_does_not_stop_the_good_one(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [2], [1, 1])
+    ask.answers = [BadModelAnswer("no"), BAR]
+    result = node.describe_charts(state_for(path))
+    assert ask.calls == 2
+    assert alts(path)[0] == PLACEHOLDER.format(1)
+    assert alts(path)[1] == describe(BAR)
+    assert result["placeholders_pending"] == 1
+
+
+def test_old_chart_issues_are_replaced_not_repeated(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "other"}]
+    old = [{"id": "agent:chart-descriptions-pending", "source": "agent", "fixable": False, "count": 5, "description": "old"},
+           {"id": "agent:form-field-labels", "source": "agent", "fixable": False, "count": 1, "description": "keep me"}]
+    result = node.describe_charts(state_for(path, agent_issues=old))
+    pending = [i for i in result["agent_issues"] if i["id"] == "agent:chart-descriptions-pending"]
+    assert len(pending) == 1 and pending[0]["count"] == 1
+    assert "agent:form-field-labels" in ids(result)
+
+
+def test_the_node_is_part_of_the_graph_after_validation():
+    from pdfaccess.graph import build_graph
+    graph = build_graph().get_graph()
+    names = set(graph.nodes)
+    assert "describe_charts" in names
+    edges = {(e.source, e.target) for e in graph.edges}
+    assert ("describe_charts", "report") in edges
+    assert ("validate", "describe_charts") in edges
+
+
+def test_a_picture_of_a_table_is_described_from_the_grid_reader_not_the_models_guess(tmp_path, ask, monkeypatch):
+    guess = {"type": "table", "title": "WRONG", "columns": ["Wrong"], "rows": [["guess"]]}
+    read = {"type": "table", "title": "T", "columns": ["Process", "Done by"],
+            "rows": [["Replication", ""], ["Translation", ""]]}
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [guess]
+    monkeypatch.setattr(node, "read_table", lambda image: (read, None))
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == [describe(read)]
+    assert "WRONG" not in alts(path)[0] and "guess" not in alts(path)[0]
+    assert result["charts_described"] == 1 and result["placeholders_pending"] == 0
+
+
+def test_a_table_that_cannot_be_read_reliably_keeps_its_placeholder_and_says_why(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "table", "columns": ["A"], "rows": [["x"]]}]
+    monkeypatch.setattr(node, "read_table", lambda image: (None, "no clear grid of lines was found in the picture"))
+    result = node.describe_charts(state_for(path))
+    assert alts(path)[0].startswith("Image on page")             # the honest placeholder, nothing guessed
+    assert result["charts_described"] == 0 and result["placeholders_pending"] == 1
+    reasons = [i["description"] for i in result["agent_issues"] if "table-unclear" in i["id"]]
+    assert len(reasons) == 1 and "no clear grid" in reasons[0] and "page 1" in reasons[0]
+
+
+def test_a_title_already_on_the_page_is_not_repeated_in_the_description(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    monkeypatch.setattr(node, "_page_text", lambda path, page, cache: "Figure 1: T")      # BAR's title is "T"... too short
+    bar = dict(BAR, title="Students by faculty")
+    monkeypatch.setattr(node, "_page_text", lambda path, page, cache: "Figure 1. Students by Faculty")
+    ask.answers = [bar]
+    node.describe_charts(state_for(path))
+    assert alts(path) == [describe(bar, page_text="Figure 1. Students by Faculty")]
+    assert "titled" not in alts(path)[0]
+
+
+def test_the_page_text_is_read_once_per_page_and_a_broken_file_gives_nothing(tmp_path):
+    cache = {}
+    assert node._page_text(str(tmp_path / "missing.pdf"), 1, cache) == "" and 1 in cache
+
+
+def test_a_drawing_in_a_table_is_reported_but_not_added_to_the_spoken_text(tmp_path, ask, monkeypatch):
+    read = {"type": "table", "title": "", "columns": ["Process", "Done by"], "rows": [["Replication", ""]], "drawings": 2}
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "table"}]
+    monkeypatch.setattr(node, "read_table", lambda image: (read, None))
+    result = node.describe_charts(state_for(path))
+    assert "drawing" not in alts(path)[0] and "symbol" not in alts(path)[0]
+    texts = [i["description"] for i in result["agent_issues"] if "table-drawings" in i["id"]]
+    assert len(texts) == 1 and "page 1" in texts[0] and "arrow" in texts[0]
+
+
+def _table_with_geometry(drawings=0):
+    return {"type": "table", "title": "T", "columns": ["A", "B"], "rows": [["x", "y"]], "drawings": drawings,
+            "geometry": {"x_lines": [0, 1, 2], "y_lines": [0, 1, 2], "size": (2, 2)}}
+
+
+def test_a_table_read_by_code_becomes_a_real_table_when_the_layer_can_be_added(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "table"}]
+    calls = []
+    monkeypatch.setattr(node, "read_table", lambda image: (_table_with_geometry(), None))
+    monkeypatch.setattr(node, "add_table_layer", lambda *a: calls.append(a) or (True, None))
+    result = node.describe_charts(state_for(path))
+    assert len(calls) == 1 and result["charts_described"] == 1
+    assert alts(path)[0].startswith("Image on page")          # the layer function owns the Alt now (it was mocked)
+    assert any("real table" in n for n in result["notes"])
+
+
+def test_when_the_layer_fails_the_long_description_is_used_and_the_reason_is_noted(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "table"}]
+    monkeypatch.setattr(node, "read_table", lambda image: (_table_with_geometry(), None))
+    monkeypatch.setattr(node, "add_table_layer", lambda *a: (False, "the page is rotated"))
+    result = node.describe_charts(state_for(path))
+    assert alts(path)[0].startswith("Table")                  # the words-only description is the fallback
+    assert any("page 1" in n and "the page is rotated" in n for n in result["notes"])
+
+
+def test_a_title_already_on_the_page_is_not_added_as_a_caption_either(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "table"}]
+    seen = []
+    monkeypatch.setattr(node, "_page_text", lambda path, page, cache: "Table 1. Results")
+    monkeypatch.setattr(node, "read_table", lambda image: (dict(_table_with_geometry(), title="Table 1. Results"), None))
+    monkeypatch.setattr(node, "add_table_layer", lambda p, f, pic, data: seen.append(data) or (True, None))
+    node.describe_charts(state_for(path))
+    assert seen[0]["title"] == ""

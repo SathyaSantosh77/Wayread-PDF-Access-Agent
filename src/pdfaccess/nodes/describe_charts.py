@@ -1,0 +1,157 @@
+"""Node: write real descriptions for charts that are stored as pictures.
+
+For each picture that can be safely paired with a Figure label:
+  crop the picture -> ask the local vision model for DATA -> our code writes the sentence
+  -> write the sentence into the Figure's /Alt.
+
+Anything that goes wrong for a picture leaves its honest placeholder in place and adds a line to the report.
+Nothing is ever guessed: no safe pairing, no description.
+"""
+from ..chart_model import BadModelAnswer, ModelUnavailable, ask_chart_data
+from ..describe import _already_on_the_page, describe
+from ..matching import match_pictures
+from ..pdf_images import crop_image
+from ..table_grid import read_table
+from ..table_layer import add_table_layer
+from .placeholders import placeholder_figures, set_figure_description
+from .validate import validate
+
+PENDING_ID = "agent:chart-descriptions-pending"
+SUPPORTED_TYPES = {"bar", "line", "pie", "donut", "scatter", "table"}
+
+
+def _n(count, one, many):
+    return f"{count} {one if count == 1 else many}"
+
+
+def _pages(pages):
+    return ", ".join(str(p) for p in sorted(set(pages)))
+
+
+def _issue(issue_id, description, count):
+    return {"id": issue_id, "source": "agent", "fixable": False, "count": count, "description": description}
+
+
+def _page_text(path, page, cache):
+    """The real text of one page ('' when there is none or it cannot be read). Used to avoid saying a title twice."""
+    if page not in cache:
+        try:
+            import pdfplumber
+            with pdfplumber.open(path) as pdf:
+                cache[page] = pdf.pages[page - 1].extract_text() or ""
+        except Exception:
+            cache[page] = ""
+    return cache[page]
+
+
+def describe_charts(state):
+    path = state["working_pdf"]
+    images = state.get("images", [])
+    if state.get("describe") is False or not images:
+        return {}                                   # nothing to do: do not even contact the model
+
+    figures = placeholder_figures(path)
+    pairs, skipped_pages = match_pictures(images, figures)
+
+    options = {}
+    if state.get("model"):
+        options["model"] = state["model"]
+    if state.get("ollama_host"):
+        options["host"] = state["ollama_host"]
+
+    described = 0
+    texts = {}                                       # page number -> its real text, read only when needed
+    not_read, unsupported = [], []
+    table_unclear = []                               # (page, reason): a table we refused to describe
+    table_drawings = []                              # pages of tables with a drawing or arrow we do not describe
+    real_tables = 0                                  # table pictures turned into real tables
+    layer_failed = []                                # (page, reason): described in words instead
+    unavailable = None
+    for picture, figure in pairs:
+        try:
+            image = crop_image(path, picture)
+            data = ask_chart_data(image, **options)
+        except ModelUnavailable as error:
+            unavailable = error
+            break                                    # the model is not there: do not try the other pictures
+        except BadModelAnswer:
+            not_read.append(picture["page"])
+            continue
+        if str(data.get("type", "")).lower() == "table":
+            # The model only told us "this is a table". Its guess at the rows and words is thrown away:
+            # the grid comes from the lines in the picture and the words from OCR (see table_grid.py).
+            data, reason = read_table(image)
+            if data is None:
+                table_unclear.append((picture["page"], reason))
+                continue
+            if data.get("drawings"):
+                table_drawings.append(picture["page"])
+        page_text = _page_text(path, picture["page"], texts)
+        try:
+            sentence = describe(data, page_text=page_text)
+        except ValueError:
+            kind = str(data.get("type", "")).lower()
+            (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
+            continue
+        if data.get("geometry"):
+            # A table we read ourselves: give the screen reader a real table (best), else the long description.
+            layered = dict(data, title="") if _already_on_the_page(data.get("title", ""), page_text) else data
+            done, why = add_table_layer(path, figure["objgen"], picture, layered)
+            if done:
+                real_tables += 1
+                described += 1
+                continue
+            layer_failed.append((picture["page"], why))
+        set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
+        described += 1
+
+    # rebuild every chart issue from what is true now, so running twice never lists one twice
+    issues = [i for i in state.get("agent_issues", []) if not i["id"].startswith("agent:chart-")]
+    notes = []
+    remaining = len(placeholder_figures(path))
+    if remaining:
+        issues.append(_issue(PENDING_ID, f"{_n(remaining, 'image or chart has', 'images or charts have')} "
+                                         "a placeholder instead of a real description.", remaining))
+    if unavailable is not None:
+        issues.append(_issue("agent:chart-model-unavailable",
+                             f"Chart descriptions were not written. {unavailable}", len(pairs)))
+        notes.append("Chart descriptions were skipped because the vision model could not be used.")
+    if skipped_pages:
+        issues.append(_issue("agent:chart-pages-skipped",
+                             "Pictures on these pages could not be safely matched to their figure labels, so they keep a "
+                             f"placeholder: {_pages(skipped_pages)}.", len(skipped_pages)))
+    if not_read:
+        issues.append(_issue("agent:chart-not-read",
+                             f"The model's answer for {_n(len(not_read), 'picture', 'pictures')} was unusable, so "
+                             f"{'it keeps' if len(not_read) == 1 else 'they keep'} a placeholder. Pages: {_pages(not_read)}.",
+                             len(not_read)))
+    if table_unclear:
+        for page, reason in table_unclear:
+            issues.append(_issue(f"agent:chart-table-unclear-{page}",
+                                 f"The table picture on page {page} was not described because it could not be read "
+                                 f"reliably ({reason}). It keeps a placeholder.", 1))
+    for page in sorted(set(table_drawings)):
+        issues.append(_issue(f"agent:chart-table-drawings-{page}",
+                             f"The table picture on page {page} has a drawing or symbol, such as an arrow, that is not "
+                             "described. The words and cells were read.", 1))
+    if unsupported:
+        issues.append(_issue("agent:chart-type-unsupported",
+                             f"{_n(len(unsupported), 'picture is', 'pictures are')} not a chart type the agent can describe "
+                             f"yet (bar, line, pie, donut, scatter, table). Pages: {_pages(unsupported)}.", len(unsupported)))
+    if real_tables:
+        notes.append(f"{_n(real_tables, 'table picture was', 'table pictures were')} turned into "
+                     f"{'a real table' if real_tables == 1 else 'real tables'}: invisible text over the picture, "
+                     "so a screen reader can move cell by cell. The picture looks the same.")
+        again = validate({"working_pdf": path})                # the file changed, so check it again
+        notes.append("Checked again after adding real tables. " + " ".join(again.get("notes", [])))
+        validator = {k: again[k] for k in ("validated", "validator_issues") if k in again}
+    else:
+        validator = {}
+    for page, why in layer_failed:
+        notes.append(f"The table on page {page} is described in words, not as a real table ({why}).")
+    if described:
+        notes.append(f"{_n(described, 'chart description was', 'chart descriptions were')} written by a local AI model "
+                     "from the chart's data. " + ("It is" if described == 1 else "They are")
+                     + " marked as AI-written inside the file, but that is not read aloud.")
+    return {"placeholders_pending": remaining, "agent_issues": issues, "notes": notes,
+            "charts_described": described, **validator}

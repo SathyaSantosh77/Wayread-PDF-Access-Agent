@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pdfaccess"
+version = "0.1.0"
+description = "Free, local agent that makes PDFs readable for blind and low-vision readers"
+requires-python = ">=3.10"
+dependencies = [
+    "langgraph",
+    "pikepdf",
+    "pypdf",
+    "opendataloader-pdf",
+    "langdetect",
+    "pdfplumber",
+    "pillow",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "reportlab"]
+gui = ["wxPython"]
+exe = ["wxPython", "pyinstaller"]
+
+[project.scripts]
+pdfaccess = "pdfaccess.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pdfaccess = ["assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

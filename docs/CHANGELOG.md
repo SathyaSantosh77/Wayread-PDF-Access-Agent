@@ -1,0 +1,29 @@
+
+## Tesseract is looked for in more places (2026-11-17)
+- On a real run the table was refused with "Tesseract is not installed" because the Windows installer does not always add Tesseract to PATH.
+- `find_tesseract()` now tries PATH, then the TESSERACT_CMD setting, then the usual Windows install folders. `python -m pdfaccess check` now reports whether Tesseract was found.
+
+## Cleaner table text and tree view (2026-11-17)
+- "[drawing or symbol]" is no longer written into a table description (it confused listeners). A table with a drawing or arrow now adds a line to the report instead (issue id agent:chart-table-drawings-<page>), so a person still knows something is not described.
+- `python -m pdfaccess tree` no longer prints the "Document" root line.
+- Open: NVDA stopping in the middle of a sentence in the reader. Not reproduced or fixed yet; next step is NVDA's Speech Viewer to see what NVDA was told to say.
+
+## Simpler window text (2026-11-17)
+- The main button is now just "Choose a PDF" (Alt+C). The save-folder box is empty until a folder is chosen; before, it said "Next to the original file".
+
+## Table pictures become real tables (2026-11-17)
+- Problem: a long image description is read as one paragraph, which the viewer breaks into many screen lines ("graphic" at the start of each), so a screen reader seems to stop in the middle of a sentence.
+- New `table_layer.py`: for a table picture read by `table_grid.py`, the words of every cell are added as INVISIBLE text (text rendering mode 3) at the cell's place and tagged as Table > TR > TH/TD, right after the picture's Figure. The Figure keeps a short description ("Picture of a table titled ... The table follows as text."). The page looks the same.
+- Everything is checked before anything is changed (page rotation, crop box, drawing instructions, parent tree, characters the font can hold). If any check fails the file is not touched and the long description is used instead; the report says why.
+- Because the file changes after the PDF/UA check, it is checked again whenever a real table was added, and the report says so.
+- `python -m pdfaccess tree` shows each cell's text.
+- Known limits: tables without ruling lines, rotated pages, text outside the Latin-1 letters, and fonts: the invisible text uses the standard Helvetica font, which is not stored in the file, so a veraPDF font rule may now fail on files that passed before. The re-check will say.
+
+## Shorter picture description, title as caption (2026-11-17)
+- After the first real NVDA test of a real table (it read "table with 4 rows and 9 columns" and each cell correctly), the picture's description still wrapped onto a second line. It is now "Picture of the table that follows." and the title is the table's Caption (read by NVDA as part of the table). The caption is skipped when the same title is already real text on the page.
+
+## Empty table cells are merged into one wide cell (2026-11-17)
+- NVDA read every empty cell with its column name. Now a run of empty body cells is one cell with ColSpan, so NVDA says "blank" once per run. Rows still cover every column, so the table stays regular for PDF/UA. The first column and the header row are never merged.
+
+## A repaired copy that is open in a reader no longer stops the run (2026-11-17)
+- Windows refuses to replace a file that is open in a PDF reader (PermissionError 13). The repaired copy is now saved as "(accessible 2).pdf", "(accessible 3).pdf" and so on, and the report says why. The report file gets the same number.

@@ -1,0 +1,45 @@
+"""The one record every node reads and writes."""
+import operator
+from typing import Annotated, Optional, TypedDict
+
+
+class Issue(TypedDict):
+    id: str           # stable key, for example "verapdf:7.1-8" or "agent:chart-descriptions-pending"
+    source: str       # "verapdf" or "agent"
+    description: str
+    count: int
+    fixable: bool     # True when a deterministic node can repair it
+
+
+class AgentState(TypedDict, total=False):
+    # inputs
+    input_path: str
+    out_dir: str
+    work_dir: str
+    lang: Optional[str]          # None means detect it
+    max_attempts: int
+    describe: bool               # False turns the chart-description step off
+    model: str                   # vision model name for Ollama (default: qwen2.5vl:7b)
+    ollama_host: str             # where Ollama listens (default: http://localhost:11434)
+    # progress
+    working_pdf: str
+    pages: int
+    scanned_pages: list
+    ocr_pages: list              # scanned pages that OCR really read
+    attempts: int
+    last_repair_ids: list
+    fixable_ids: list
+    placeholders_pending: int
+    agent_issues: list           # things the agent knows it could not fix
+    validator_issues: list       # what veraPDF reported
+    validated: Optional[bool]    # None means the validator was not available
+    language_note: str
+    title_note: str
+    # plain-language log, appended to by every node
+    notes: Annotated[list, operator.add]
+    # outputs
+    output_pdf: str
+    output_report: str
+    drawn_chart_pages: list      # pages that may hold a drawn (vector) chart; reported, not described, in v1
+    images: list                 # pictures found per page, with positions
+    charts_described: int        # how many descriptions the model-based step wrote

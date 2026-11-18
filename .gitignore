@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+*.spec
+
+# Test PDFs (they have their own licenses: see sample-pdfs/SOURCES.md) and everything the agent makes
+sample-pdfs/*.pdf
+sample-pdfs.zip
+*(accessible*).pdf
+*(accessibility report*).txt
+accessible/
+results_*.json
+
+# Secrets and editor files
+.env
+*.key
+.idea/
+.vscode/
+Thumbs.db

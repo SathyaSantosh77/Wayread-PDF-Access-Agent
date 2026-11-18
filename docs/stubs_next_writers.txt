@@ -1,0 +1,45 @@
+
+
+# ---------------------------------------------------------------------------------------------
+# Next writers (Santosh writes these; tests are in tests/test_describe_line.py, _pie, _scatter,
+# _dispatch). Same rules as describe_bar: write only what the numbers say, raise ValueError when
+# the data cannot be described honestly, never use trend/relationship words.
+# ---------------------------------------------------------------------------------------------
+
+def describe_line(data):
+    """Line chart, one or more lines.
+
+    data = {"type": "line", "title": "Monthly visitors", "x_label": "Month", "y_label": "Visitors (thousands)",
+            "categories": ["Jan", "Feb", "Mar", "Apr"],
+            "series": [{"name": "Website", "values": [10, 14, 9, 20]},
+                       {"name": "App", "values": [5, 6, 8, 7]}]}
+    Say: kind and title, both axes, how many lines and points, then for every line its name,
+    first and last value (with their categories), highest and lowest point.
+    """
+    raise NotImplementedError
+
+
+def describe_pie(data):
+    """Pie or donut chart (data["type"] is "pie" or "donut").
+
+    data = {"type": "pie", "title": "Where the budget goes", "labels": ["Rent", "Food", "Travel"], "values": [50, 30, 20]}
+    values may be percentages or raw counts: always report each slice as a percentage of the total.
+    Say: kind and title, every slice with its percentage, the largest slice, the smallest slice (ties name every tied slice).
+    """
+    raise NotImplementedError
+
+
+def describe_scatter(data):
+    """Scatter plot.
+
+    data = {"type": "scatter", "title": "Height and weight", "x_label": "Height (cm)", "y_label": "Weight (kg)",
+            "points": [[150, 50], [160, 58], [170, 66], [180, 80]]}
+    Say: kind and title, both axes with their range, how many points, and every point as (x, y) when there are 12 or fewer.
+    """
+    raise NotImplementedError
+
+
+def describe(data):
+    """Pick the right writer from data["type"] (bar, line, pie, donut, scatter), ignoring capitals.
+    Raise ValueError for a missing or unknown type."""
+    raise NotImplementedError

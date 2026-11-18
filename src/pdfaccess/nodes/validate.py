@@ -1,0 +1,62 @@
+"""Node: check the file with veraPDF (free) against the PDF/UA-1 accessibility standard.
+
+Find veraPDF in one of two ways:
+  * a `verapdf` command on the PATH (the official installer provides it), or
+  * the environment variable VERAPDF_CLASSPATH pointing at the veraPDF jars, e.g. "/path/to/lib/*".
+If neither exists the step is skipped and the report says the file was not checked.
+"""
+import json
+import os
+import shutil
+import subprocess
+
+# Rules that the metadata node can repair without any AI model.
+FIXABLE_BY_METADATA = {"7.1-8", "7.1-10", "7.2-34", "7.18.3-1", "7.2-22", "7.2-24"}
+
+
+PLAIN = {
+    "7.21.4.1-1": "Some fonts are not stored inside the file, so the text may look or sound wrong on another computer.",
+    "7.21.7-1": "Some characters have no text equivalent, so a screen reader may skip or mispronounce them.",
+    "7.1-8": "The file is missing the document information a screen reader and PDF/UA need.",
+    "7.2-34": "The language of the text is not set.",
+    "7.18.1-3": "A form field has no label, so a screen reader cannot say what to type.",
+    "7.18.4-1": "A form field is not placed inside the document structure.",
+}
+
+
+def _command():
+    cp = os.environ.get("VERAPDF_CLASSPATH")
+    if cp:
+        return ["java", "-cp", cp, "org.verapdf.apps.GreenfieldCliWrapper"]
+    exe = shutil.which("verapdf")
+    return [exe] if exe else None
+
+
+def parse_result(raw_json):
+    """returns (passed, issues) from veraPDF's JSON output"""
+    result = json.loads(raw_json)["report"]["jobs"][0]["validationResult"][0]
+    issues = []
+    for rule in result["details"]["ruleSummaries"]:
+        rule_id = f"{rule['clause']}-{rule['testNumber']}"
+        issues.append({"id": f"verapdf:{rule_id}", "source": "verapdf", "count": rule["failedChecks"],
+                       "fixable": rule_id in FIXABLE_BY_METADATA,
+                       "description": PLAIN.get(rule_id) or "The PDF/UA check reported a problem: " + rule["description"]})
+    return bool(result.get("compliant", False)), issues
+
+
+def validate(state):
+    cmd = _command()
+    if cmd is None:
+        return {"validated": None, "validator_issues": [], "fixable_ids": [],
+                "notes": ["The file was not checked, because veraPDF was not found. See the README to set it up."]}
+    run = subprocess.run(cmd + ["--flavour", "ua1", "--format", "json", "--maxfailuresdisplayed", "1", state["working_pdf"]],
+                         capture_output=True, text=True, timeout=1800)
+    try:
+        passed, issues = parse_result(run.stdout)
+    except (ValueError, KeyError, IndexError):
+        return {"validated": None, "validator_issues": [], "fixable_ids": [],
+                "notes": ["veraPDF ran but its answer could not be read, so the file was not checked."]}
+    fixable = sorted(i["id"] for i in issues if i["fixable"])
+    kinds = "1 kind of problem" if len(issues) == 1 else f"{len(issues)} kinds of problem"
+    note = "The file passed the PDF/UA check." if passed else f"The PDF/UA check found {kinds}."
+    return {"validated": passed, "validator_issues": issues, "fixable_ids": fixable, "notes": [note]}
