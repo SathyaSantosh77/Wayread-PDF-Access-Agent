@@ -27,3 +27,9 @@
 
 ## A repaired copy that is open in a reader no longer stops the run (2026-11-17)
 - Windows refuses to replace a file that is open in a PDF reader (PermissionError 13). The repaired copy is now saved as "(accessible 2).pdf", "(accessible 3).pdf" and so on, and the report says why. The report file gets the same number.
+
+## 2026-11-21: first fixer, CIDSet (veraPDF rule 7.21.4.2-2)
+- New package `src/pdfaccess/fixers/`, with `cidset.py`: `remove_bad_cidsets(path)` deletes the optional /CIDSet entry from every font description and returns how many it removed. It saves the file only if something was removed.
+- Why delete and not rebuild: the entry is optional, so no entry means nothing can be wrong. Measured on the 29 sample PDFs, rule 7.21.4.2-2 stopped failing everywhere.
+- New tests: `tests/test_cidset.py` (4 tests, builds its own PDF). On a real tagged file with 12 CIDSets, the function removed 12 and veraPDF no longer reported 7.21.4.2-2.
+- Not connected to the repair loop yet. That is the next step.
