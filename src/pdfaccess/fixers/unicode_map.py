@@ -21,19 +21,34 @@ from fontTools.ttLib import TTFont
 
 import pikepdf
 
-BAD = {"", "\x00", "﻿", "￾", "�"}           # values the rule treats as "no mapping"
+from .tex_names import BLANK_NAMES, CMEX_LAYOUT, TEX_NAMES
+
+INVALID = {"", "\x00", "\ufeff", "\ufffe"}               # values the rule rejects outright
+BAD = INVALID | {"\ufffd"}                                   # and the "unknown character" mark, which we replace when we can
 
 
 # ---------------------------------------------------------------- glyph names and encodings
 
+_SIZE_SUFFIX = re.compile(r"(.+?)(bigg|Bigg|big|Big)$")
+
+
 def _name_to_text(name):
-    """Glyph name -> characters, or '' when the name carries no meaning (".notdef", "g12", "cid5", "SF100000"...)."""
+    """Glyph name -> characters, or '' when the name carries no meaning (".notdef", "g12", "cid5", "C12"...)."""
     if not name or name.startswith("."):
         return ""
-    if re.fullmatch(r"(g|gid|glyph|cid|index|G)\d+", name):
+    if re.fullmatch(r"(g|gid|glyph|cid|index|G|C)\d+", name):
         return ""
+    if name in BLANK_NAMES:
+        return " "
+    if name in TEX_NAMES:
+        return TEX_NAMES[name]
     text = _agl_to_unicode(name)
-    return "" if text in BAD else text
+    if text in BAD:
+        match = _SIZE_SUFFIX.fullmatch(name)                    # a bracket in a bigger size is still that bracket
+        if match:
+            return _name_to_text(match.group(1))
+        return ""
+    return text
 
 
 def _table_from_codec(codec):
@@ -104,23 +119,16 @@ def _builtin_encoding(kind, data):
             elif isinstance(enc, dict):
                 names = dict(enc)
         elif kind == "type1":
-            from fontTools.t1Lib import T1Font
-            import os
-            import tempfile
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".pfa") as tmp:
-                tmp.write(data)
-            try:
-                font = T1Font(tmp.name)
-                font.parse()
-                enc = font.font.get("Encoding")
-                if enc == "StandardEncoding":
-                    enc = StandardEncoding
-                if isinstance(enc, (list, tuple)):
-                    names = {c: n for c, n in enumerate(enc) if n and n != ".notdef"}
-                elif isinstance(enc, dict):
-                    names = dict(enc)
-            finally:
-                os.unlink(tmp.name)
+            # A Type 1 font program starts with readable PostScript, then an encrypted part. The encoding is in the
+            # readable part: either "/Encoding StandardEncoding def" or lines like "dup 12 /vextendsingle put".
+            # (PDF-embedded Type 1 fonts often lack the trailer fontTools wants, so we read the text ourselves.)
+            end = data.find(b"eexec")
+            head = data[:end] if end > 0 else data[:30000]
+            if re.search(rb"/Encoding\s+StandardEncoding\s+def", head):
+                names = {c: n for c, n in enumerate(StandardEncoding) if n != ".notdef"}
+            else:
+                for m in re.finditer(rb"dup\s+(\d+)\s*/(\S+)\s+put", head):
+                    names[int(m.group(1))] = m.group(2).decode("latin-1")
     except Exception:
         return {}
     return {c: t for c, t in ((c, _name_to_text(n)) for c, n in names.items()) if t}
@@ -238,6 +246,10 @@ def _simple_font_mapping(font):
         if tt is not None:
             for code, text in _tt_simple_codes(tt).items():
                 mapping.setdefault(code, text)
+    if re.search(r"cmex|math(s)?_?extension", str(font.get("/BaseFont", "")).lower()):
+        for code, name in CMEX_LAYOUT.items():                  # a TeX math extension font: use its standard layout
+            if code not in mapping or mapping[code] in BAD:
+                mapping[code] = _name_to_text(name)
     return {c: t for c, t in mapping.items() if c in wanted and t not in BAD}
 
 
@@ -341,10 +353,13 @@ def add_missing_unicode_maps(path):
                     existing, code_bytes = _read_existing_map(obj["/ToUnicode"])
                     if existing is None:
                         continue                                # a map we cannot read: do not touch it
-                new = {c: t for c, t in mapping.items() if existing.get(c, "") in BAD and t not in BAD}
+                # An existing entry is replaced only when it is invalid (empty, U+0000, U+FEFF, U+FFFE) or is the
+                # replacement character U+FFFD ("unknown") and we know better. Anything else the author wrote stays.
+                new = {c: t for c, t in mapping.items()
+                       if (existing.get(c, "") in INVALID or existing.get(c) == "\ufffd") and t not in BAD}
                 if not new:
                     continue
-                merged = {c: t for c, t in existing.items() if t not in BAD}
+                merged = {c: t for c, t in existing.items() if t not in INVALID}
                 merged.update(new)
                 obj["/ToUnicode"] = pdf.make_stream(_cmap_bytes(merged, code_bytes))
             except Exception:

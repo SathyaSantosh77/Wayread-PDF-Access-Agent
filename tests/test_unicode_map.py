@@ -90,3 +90,42 @@ def test_a_blank_glyph_name_in_differences_removes_the_base_character(tmp_path):
     add_missing_unicode_maps(path)
     m = _maps(path)[0]
     assert 65 not in m and m[66] == "B"                     # code 65 was overridden to "nothing", so it is left unmapped
+
+
+def test_tex_math_glyph_names_are_understood():
+    from pdfaccess.fixers.unicode_map import _name_to_text
+    assert _name_to_text("summationdisplay") == "∑"
+    assert _name_to_text("integraldisplay") == "∫"
+    assert _name_to_text("parenleftbigg") == "("             # a bigger bracket is still that bracket
+    assert _name_to_text("bracketrightBigg") == "]"
+    assert _name_to_text("bardbl") == "‖"
+    assert _name_to_text("negationslash") == "̸"
+    assert _name_to_text("braceleftmid") == "⎨"
+    assert _name_to_text("CR") == " "                         # a glyph that draws nothing
+    assert _name_to_text("C12") == "" and _name_to_text("gid00134") == ""     # meaningless names stay unmapped
+
+
+def test_type1_encoding_is_read_from_the_readable_part_of_the_font_program():
+    from pdfaccess.fixers.unicode_map import _builtin_encoding
+    program = (b"%!PS-AdobeFont-1.0: CMEX10\n/Encoding 256 array\n0 1 255 {1 index exch /.notdef put} for\n"
+               b"dup 12 /vextendsingle put\ndup 88 /summationdisplay put\nreadonly def\ncurrentfile eexec\n\x01\x02\x03")
+    assert _builtin_encoding("type1", program) == {12: "|", 88: "∑"}
+
+
+def test_math_extension_font_with_meaningless_names_uses_the_standard_layout(tmp_path):
+    path = _save(tmp_path, lambda p: _font(p, BaseFont=pikepdf.Name("/NPISQQ+TeX_CM_Maths_Extension"),
+                                           FirstChar=0, LastChar=20))
+    assert add_missing_unicode_maps(path) == 1
+    m = _maps(path)[0]
+    assert m[12] == "|" and m[18] == "("
+
+
+def test_replacement_character_entries_are_kept_unless_we_know_better(tmp_path):
+    def make(p):
+        cmap = (b"begincmap 1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <41> <FFFD> <5A> <FFFD> "
+                b"endbfchar endcmap")
+        return _font(p, Encoding=pikepdf.Name.WinAnsiEncoding, ToUnicode=p.make_stream(cmap), FirstChar=0x41, LastChar=0x5A)
+    path = _save(tmp_path, make)
+    add_missing_unicode_maps(path)
+    m = _maps(path)[0]
+    assert m[0x41] == "A" and m[0x5A] == "Z"                  # we could work out the real characters

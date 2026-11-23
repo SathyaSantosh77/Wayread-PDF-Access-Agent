@@ -27,6 +27,7 @@ import re
 
 import pikepdf
 from fontTools import subset
+from fontTools.agl import toUnicode as _agl_to_unicode
 from fontTools.encodings.StandardEncoding import StandardEncoding
 from fontTools.ttLib import TTFont
 
@@ -149,8 +150,12 @@ def _plan(font):
             mapping[code] = " "
         elif text != table.get(code):
             name = names.get(code)
-            if name and _name_to_text(name) == text:
-                diffs[code] = name
+            if name and _agl_to_unicode(name) == text:
+                diffs[code] = name                              # a standard Adobe glyph name
+            elif text == " ":
+                diffs[code] = "space"
+            elif len(text) == 1 and ord(text) < 0x10000:
+                diffs[code] = f"uni{ord(text):04X}"             # "uniXXXX" names are standard too
             else:
                 return f"code {code} has no standard glyph name"
     return mapping, base_name, diffs

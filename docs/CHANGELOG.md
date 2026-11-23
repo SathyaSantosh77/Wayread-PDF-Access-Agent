@@ -62,3 +62,13 @@
 - New tests: `tests/test_embed_fonts.py` (9 tests), one more in `tests/test_unicode_map.py`, and `tests/test_validate_parse.py` now treats 7.21.4.1-1 as fixable.
 - `pyproject.toml`: `fonttools` added to the dependencies earlier (the Space installs from this file).
 - Measured on the 29 sample PDFs with veraPDF and OCR: files passing PDF/UA went from 5 (before this step) to 13 with step 1 and to 17 with step 2. No file got worse. Files failing 7.21.4.1-1 went from 16 to 1. Extracted text is unchanged on the files checked, except one where an em dash that was read as a wrong letter is now read correctly. Files grow by roughly 15 to 60 KB each.
+
+## Unicode map: TeX math names, blank glyphs, Type 1 reading (veraPDF rule 7.21.7-1) (2026-11-23)
+- New `fixers/tex_names.py`: a table of TeX math glyph names with their characters (big sum, integral, product signs, bracket and brace pieces, wide accents, Computer Modern and AMS symbols). `_name_to_text` also reduces a bigger bracket size ("parenleftbigg", "Bigg") to the base bracket. Names that carry no meaning ("g183", "gid00134", "C12", ".notdef") still map to nothing.
+- Glyph names that stand for a blank ("CR", "LF", "NUL") map to a space.
+- A TeX math extension font whose glyphs are named "C12" and so on is read through the standard CMEX10 layout (codes 0 to 31) when its name identifies it.
+- Bug fix: the built-in encoding of a PDF-embedded Type 1 font was never read, because fontTools stopped at a missing trailer and the error was swallowed. It is now read directly from the readable start of the font program ("dup 12 /vextendsingle put" lines, or "StandardEncoding"). This also affects every other Type 1 font.
+- Existing maps: an entry holding U+FFFD ("unknown character") is replaced only when we can work out the real character; otherwise it stays. Found because dropping them made rule 7.21.7-2 fail on the biology lecture notes.
+- `fixers/embed_fonts.py`: a code whose glyph name is not a standard Adobe name now gets "space" (for a blank) or a "uniXXXX" name in the encoding of the replacement font. Found because writing "CR" made rule 7.21.6-2 fail on the egg marketing report.
+- New tests in `tests/test_unicode_map.py` (5 more) and `tests/test_embed_fonts.py` unchanged in count. Sandbox: 35 passed in my test folder.
+- Measured on the 29 sample PDFs with veraPDF and OCR: files passing PDF/UA went from 17 to 21 (parliament bill, egg marketing report, statistics notes chapter 2, linear algebra zoom notes). No file got worse and no new rule failed. Failing checks for rule 7.21.7-1 went from 282 to 121. Still failing: gender infographic (icon glyphs with meaningless names), productivity paper, regression slides, and others on other rules.
