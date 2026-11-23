@@ -10,12 +10,17 @@ import os
 import shutil
 import subprocess
 
+from ..fixers.registry import REGISTRY
+
 # Rules that the metadata node can repair without any AI model.
 FIXABLE_BY_METADATA = {"7.1-8", "7.1-10", "7.2-34", "7.18.3-1", "7.2-22", "7.2-24"}
+# Rules that have a fixer in the registry (see fixers/registry.py).
+FIXABLE_RULES = FIXABLE_BY_METADATA | set(REGISTRY)
 
 
 PLAIN = {
     "7.21.4.1-1": "Some fonts are not stored inside the file, so the text may look or sound wrong on another computer.",
+    "7.21.4.2-2": "A font has an incorrect list of its glyphs. The agent deletes the optional list.",
     "7.21.7-1": "Some characters have no text equivalent, so a screen reader may skip or mispronounce them.",
     "7.1-8": "The file is missing the document information a screen reader and PDF/UA need.",
     "7.2-34": "The language of the text is not set.",
@@ -39,7 +44,7 @@ def parse_result(raw_json):
     for rule in result["details"]["ruleSummaries"]:
         rule_id = f"{rule['clause']}-{rule['testNumber']}"
         issues.append({"id": f"verapdf:{rule_id}", "source": "verapdf", "count": rule["failedChecks"],
-                       "fixable": rule_id in FIXABLE_BY_METADATA,
+                       "fixable": rule_id in FIXABLE_RULES,
                        "description": PLAIN.get(rule_id) or "The PDF/UA check reported a problem: " + rule["description"]})
     return bool(result.get("compliant", False)), issues
 

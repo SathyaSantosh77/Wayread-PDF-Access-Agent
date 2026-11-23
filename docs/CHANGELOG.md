@@ -33,3 +33,10 @@
 - Why delete and not rebuild: the entry is optional, so no entry means nothing can be wrong. Measured on the 29 sample PDFs, rule 7.21.4.2-2 stopped failing everywhere.
 - New tests: `tests/test_cidset.py` (4 tests, builds its own PDF). On a real tagged file with 12 CIDSets, the function removed 12 and veraPDF no longer reported 7.21.4.2-2.
 - Not connected to the repair loop yet. That is the next step.
+
+## CIDSet fixer connected to the repair loop (2026-11-22)
+- New `fixers/registry.py`: a table of veraPDF rule id -> (name, fixer function). Adding a fixer is one line.
+- New node `nodes/apply_fixers.py`: for each failing rule that has a fixer, copies the file, runs the fixer, and puts the copy back if the fixer raises an error or leaves a file that cannot be opened. Writes a developer-log note.
+- `validate.py`: a rule is "fixable" if the metadata step or the registry can repair it. Added a plain description for 7.21.4.2-2.
+- `graph.py`: the repair edge now goes validate -> apply_fixers -> metadata -> placeholders -> validate. New tests in `tests/test_apply_fixers.py` and one more in `tests/test_validate_parse.py`.
+- Measured on the 29 sample PDFs: rule 7.21.4.2-2 no longer fails on any file (it failed on 8). Files passing PDF/UA went from 4 to 5. No file got worse. Other font rules still block most files.

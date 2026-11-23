@@ -21,3 +21,10 @@ def test_rules_are_marked_fixable_or_not():
     assert by_id["verapdf:7.2-34"]["fixable"] is True
     assert by_id["verapdf:7.21.4.1-1"]["fixable"] is False
     assert "fonts are not stored" in by_id["verapdf:7.21.4.1-1"]["description"]
+
+
+def test_rule_with_a_registered_fixer_is_marked_fixable():
+    passed, issues = parse_result(fake(False, [("7.21.4.2", 2, 11, "If the FontDescriptor dictionary ...")]))
+    by_id = {i["id"]: i for i in issues}
+    assert by_id["verapdf:7.21.4.2-2"]["fixable"] is True
+    assert "incorrect list of its glyphs" in by_id["verapdf:7.21.4.2-2"]["description"]
