@@ -49,3 +49,16 @@
 - New tests: `tests/test_unicode_map.py` (7 tests, builds its own PDFs). Whole suite in my sandbox: 197 passed, 7 skipped.
 - Measured on the 29 sample PDFs with veraPDF and OCR: failing checks for rule 7.21.7-1 went from 6761 to 253, and files failing it from 9 to 7. Files passing PDF/UA stayed at 5, because those files still fail other font rules. No file got worse.
 - `pyproject.toml`: added `fonttools` to the dependencies. The fixer imports it, and the Hugging Face Space installs from this file.
+
+## Third fixer, embed missing fonts (veraPDF rule 7.21.4.1-1) (2026-11-23)
+- New `fixers/embed_fonts.py`: `embed_standard_fonts(path)` puts a free font inside the file for fonts that are only a name.
+- Step 1, exact look-alikes with identical letter widths, so nothing on the page moves: Helvetica and Arial use Liberation Sans, Times and Times New Roman use Liberation Serif, Courier and Courier New use Liberation Mono.
+- Step 2, closest free font for everything else (Verdana, Arial Black, Garamond, Trajan, Univers...): DejaVu Sans, DejaVu Serif for serif faces, Liberation Mono for typewriter faces. Letters are a little wider or narrower, so the width list is rewritten from the new font and letter spacing shifts slightly. Replacements are not written to the developer log (Santosh's decision, 2026-11-23). Symbol fonts (ZapfDingbats, Symbol, Wingdings) are left alone and logged, because a text font cannot stand in for their characters. CID fonts are not handled.
+- Per font it: works out the character for each code (shared with the Unicode fixer), cuts the free font down to the characters needed, embeds it as a TrueType font with a font description, writes a clean encoding (WinAnsi or MacRoman plus a /Differences list), and writes the width list from the embedded font so rule 7.21.5-1 agrees. Codes that stand for no character become a blank space.
+- Fonts with the same look-alike and the same encoding share one embedded font program. veraPDF remembers glyph widths per font program, so fonts with different encodings must not share one (found by measuring: sharing broke rule 7.21.5-1).
+- New folder `src/pdfaccess/fonts/` with 12 Liberation and 8 DejaVu font files and their licences (SIL Open Font License, Bitstream Vera licence). `pyproject.toml` ships them as package data.
+- `fixers/unicode_map.py`: a /Differences name with no meaning (such as .notdef) now blanks the code instead of keeping the base character. `nodes/apply_fixers.py`: a fixer may return (count, notes) so it can add its own lines to the developer log.
+- `registry.py`: one new line for "7.21.4.1-1". The repair loop runs it before the Unicode fixer (rule ids are processed in order).
+- New tests: `tests/test_embed_fonts.py` (9 tests), one more in `tests/test_unicode_map.py`, and `tests/test_validate_parse.py` now treats 7.21.4.1-1 as fixable.
+- `pyproject.toml`: `fonttools` added to the dependencies earlier (the Space installs from this file).
+- Measured on the 29 sample PDFs with veraPDF and OCR: files passing PDF/UA went from 5 (before this step) to 13 with step 1 and to 17 with step 2. No file got worse. Files failing 7.21.4.1-1 went from 16 to 1. Extracted text is unchanged on the files checked, except one where an em dash that was read as a wrong letter is now read correctly. Files grow by roughly 15 to 60 KB each.

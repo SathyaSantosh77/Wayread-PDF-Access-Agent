@@ -33,7 +33,8 @@ def apply_fixers(state):
         backup = os.path.join(state["work_dir"], f"before-fix-{rule}.pdf")
         shutil.copyfile(path, backup)
         try:
-            changed = fixer(path)
+            result = fixer(path)
+            changed, extra_notes = result if isinstance(result, tuple) else (result, [])   # a fixer may also return log notes
         except Exception as error:
             shutil.copyfile(backup, path)
             notes.append(f"Fixer for {name} (rule {rule}) failed and was undone: {error}")
@@ -44,4 +45,5 @@ def apply_fixers(state):
             continue
         if changed:
             notes.append(f"Fixed {changed} {name} (rule {rule}).")
+        notes.extend(extra_notes)
     return {"notes": notes}

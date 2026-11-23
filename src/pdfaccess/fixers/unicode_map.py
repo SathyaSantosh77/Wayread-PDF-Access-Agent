@@ -1,4 +1,18 @@
+"""Fixer for veraPDF rule 7.21.7-1: every glyph must map to a Unicode character.
 
+A screen reader needs to know which character each glyph stands for. A font can say so in a /ToUnicode map. Many
+PDFs leave it out. This fixer adds one, working out the characters from the best source each font offers, in order:
+
+  1. The font's encoding in the PDF (WinAnsi, MacRoman, Standard, plus any /Differences glyph names). Glyph names
+     are turned into characters with the Adobe Glyph List. This needs no font file, so it also covers fonts that
+     are not embedded.
+  2. The font's built-in encoding, read from the embedded font file (Type 1 or CFF), for fonts with no encoding.
+  3. The embedded font's own tables: TrueType cmap and glyph names. This also covers Identity-H fonts, where the
+     character code is a glyph number.
+
+If none of these gives an answer for a code, that code is left out. We never invent a character, because a made-up
+map would pass the validator while the screen reader reads rubbish. Fonts with no usable source stay as they were.
+"""
 import io
 import re
 from fontTools.agl import toUnicode as _agl_to_unicode
@@ -7,7 +21,10 @@ from fontTools.ttLib import TTFont
 
 import pikepdf
 
-BAD = {"", "\x00", "﻿", "￾", "�"}          
+BAD = {"", "\x00", "﻿", "￾", "�"}           # values the rule treats as "no mapping"
+
+
+# ---------------------------------------------------------------- glyph names and encodings
 
 def _name_to_text(name):
     """Glyph name -> characters, or '' when the name carries no meaning (".notdef", "g12", "cid5", "SF100000"...)."""
@@ -48,9 +65,7 @@ def _pdf_encoding(font):
     diffs, code = {}, 0
     for item in enc.get("/Differences", []):
         if isinstance(item, pikepdf.Name):
-            text = _name_to_text(str(item)[1:])
-            if text:
-                diffs[code] = text
+            diffs[code] = _name_to_text(str(item)[1:])       # a name with no meaning (".notdef", "g12") blanks the code
             code += 1
         else:
             code = int(item)

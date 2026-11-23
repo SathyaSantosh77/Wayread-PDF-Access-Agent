@@ -1,0 +1,253 @@
+"""Fixer for veraPDF rule 7.21.4.1-1: every font used must be embedded in the file.
+
+Some PDFs only name a font ("Helvetica") and trust the reader's computer to find it. This fixer puts a free font
+inside the file instead. It only handles fonts that have an exact free look-alike, meaning the letter widths are
+identical, so nothing on the page moves:
+
+    Helvetica, Arial          -> Liberation Sans
+    Times, Times New Roman    -> Liberation Serif
+    Courier, Courier New      -> Liberation Mono
+
+Fonts with no exact look-alike (Verdana, Arial Black, Garamond, Univers...) get the closest DejaVu font instead
+(DejaVu Sans, or DejaVu Serif for serif faces; Liberation Mono for typewriter faces). Their letters are a little wider or
+narrower, so the width list is rewritten to match the new font and letter spacing shifts slightly. Replacements are not
+listed in the developer log. Symbol fonts (ZapfDingbats, Symbol, Wingdings) and CID fonts are left alone and listed,
+because a text font cannot stand in for their characters.
+
+For each font the fixer: works out which character each code stands for (the same lookup the Unicode fixer uses),
+cuts the free font down to just those characters, embeds it, writes the font description the PDF needs, and makes
+sure the width list agrees with the embedded font. The Liberation fonts are licensed under the SIL Open Font
+License and the DejaVu fonts under the Bitstream Vera licence; both allow embedding in documents (see the LICENSE files
+in the fonts folder).
+"""
+import hashlib
+import io
+import os
+import re
+
+import pikepdf
+from fontTools import subset
+from fontTools.encodings.StandardEncoding import StandardEncoding
+from fontTools.ttLib import TTFont
+
+from .unicode_map import _MAC, _WIN, _name_to_text, _pdf_encoding, _simple_font_mapping
+
+FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts")
+FAMILIES = {"sans": "LiberationSans", "serif": "LiberationSerif", "mono": "LiberationMono",
+            "dvsans": "DejaVuSans", "dvserif": "DejaVuSerif"}
+_STYLE_WORDS = re.compile(r"bold|italic|oblique|regular|roman")
+
+
+def classify(base_font):
+    """Return (family, bold, italic) for a font name we have an exact look-alike for, else None."""
+    name = str(base_font).lstrip("/")
+    if len(name) > 7 and name[6] == "+":                      # drop a subset tag such as "ABCDEF+"
+        name = name[7:]
+    low = re.sub(r"[\s,_\-]", "", name.lower())
+    low = re.sub(r"(psmt|ps|mt)(?=bold|italic|oblique|regular|$)", "", low)
+    for prefix, family in (("helvetica", "sans"), ("arial", "sans"), ("timesnewroman", "serif"),
+                           ("times", "serif"), ("couriernew", "mono"), ("courier", "mono")):
+        if low.startswith(prefix):
+            rest = _STYLE_WORDS.sub("", low[len(prefix):])
+            if rest:                                           # "black", "narrow", "condensed"...: not an exact match
+                return None
+            return family, "bold" in low, ("italic" in low or "oblique" in low)
+    return None
+
+
+def _font_path(family, bold, italic):
+    if family.startswith("dv"):                                # DejaVu names its slanted styles Oblique (sans) and Italic (serif)
+        slant = "Oblique" if family == "dvsans" else "Italic"
+        style = {(False, False): "", (True, False): "-Bold", (False, True): f"-{slant}", (True, True): f"-Bold{slant}"}
+        return os.path.join(FONT_DIR, f"{FAMILIES[family]}{style[(bold, italic)]}.ttf")
+    style = {(False, False): "Regular", (True, False): "Bold", (False, True): "Italic", (True, True): "BoldItalic"}
+    return os.path.join(FONT_DIR, f"{FAMILIES[family]}-{style[(bold, italic)]}.ttf")
+
+
+def classify_fallback(base_font):
+    """For a font with no exact look-alike: pick the closest free family. Returns (family, bold, italic), or None for
+    symbol fonts, whose characters a text font cannot stand in for."""
+    name = str(base_font).lstrip("/")
+    if len(name) > 7 and name[6] == "+":
+        name = name[7:]
+    low = re.sub(r"[\s,_\-]", "", name.lower())
+    if re.search(r"symbol|dingbat|wingding|webding|zapf|ornament|picture|icon", low):
+        return None
+    bold = bool(re.search(r"bold|black|heavy|demi", low))
+    italic = bool(re.search(r"italic|oblique|ital$|slanted", low))
+    if re.search(r"mono|courier|consol|typewriter|fixed", low):
+        family = "mono"
+    elif "sans" not in low and re.search(
+            r"garamond|trajan|georgia|palatino|bookman|century|caslon|baskerville|minion|cambria|serif|times|roman|"
+            r"didot|bodoni|utopia|charter|sabon|goudy|bembo|plantin|perpetua", low):
+        family = "dvserif"
+    else:
+        family = "dvsans"
+    return family, bold, italic
+
+
+def _is_embedded(font):
+    desc = font.get("/FontDescriptor")
+    return desc is not None and any(k in desc for k in ("/FontFile", "/FontFile2", "/FontFile3"))
+
+
+def _subset_font(path, characters):
+    font = TTFont(path)
+    options = subset.Options()
+    options.layout_features = []
+    options.name_IDs = [1, 2, 3, 4, 6]
+    options.notdef_outline = True
+    options.glyph_names = False
+    options.hinting = False
+    subsetter = subset.Subsetter(options)
+    subsetter.populate(unicodes=sorted({ord(c) for c in characters}))
+    subsetter.subset(font)
+    out = io.BytesIO()
+    font.save(out)
+    return out.getvalue()
+
+
+def _tag(name):
+    """Six capital letters that make the subset name unique, as the PDF standard asks."""
+    digest = hashlib.md5(name.encode()).digest()
+    return "".join(chr(65 + b % 26) for b in digest[:6])
+
+
+def _glyph_names(font):
+    """{code: glyph name} the font's own encoding gives, so we can write a clean /Differences list later."""
+    names = {}
+    enc = font.get("/Encoding")
+    if enc is None or (isinstance(enc, pikepdf.Dictionary) and "/BaseEncoding" not in enc):
+        names.update({c: n for c, n in enumerate(StandardEncoding) if n != ".notdef"})
+    if isinstance(enc, pikepdf.Dictionary):
+        code = 0
+        for item in enc.get("/Differences", []):
+            if isinstance(item, pikepdf.Name):
+                names[code] = str(item)[1:]
+                code += 1
+            else:
+                code = int(item)
+    return names
+
+
+def _plan(font):
+    """Work out what to embed for one font. Returns (mapping, base table name, differences) or a reason (str)."""
+    mapping = _simple_font_mapping(font)
+    if not mapping:
+        return "could not work out which characters its codes stand for"
+    first = int(font.get("/FirstChar", 0)) if "/FirstChar" in font else min(mapping)
+    last = int(font.get("/LastChar", 255)) if "/LastChar" in font else max(mapping)
+    base, _ = _pdf_encoding(font)
+    base_name = "/MacRomanEncoding" if base is _MAC else "/WinAnsiEncoding"
+    table = _MAC if base is _MAC else _WIN
+    names = _glyph_names(font)
+    diffs = {}
+    for code in range(max(first, 0), min(last, 255) + 1):
+        text = mapping.get(code)
+        if text is None or text.strip("\ue000\uf8ff\ufeff") == "" or text == "":
+            diffs[code] = "space"                               # nothing to draw for this code
+            mapping[code] = " "
+        elif text != table.get(code):
+            name = names.get(code)
+            if name and _name_to_text(name) == text:
+                diffs[code] = name
+            else:
+                return f"code {code} has no standard glyph name"
+    return mapping, base_name, diffs
+
+
+def embed_standard_fonts(path):
+    """Embed an exact free look-alike in every font that is only a name. Returns (fonts fixed, notes for the log)."""
+    fixed, skipped, plans = 0, {}, []
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        for obj in pdf.objects:
+            if not isinstance(obj, pikepdf.Dictionary) or obj.get("/Type") != "/Font":
+                continue
+            if str(obj.get("/Subtype")) not in ("/Type1", "/MMType1", "/TrueType") or _is_embedded(obj):
+                continue
+            name = str(obj.get("/BaseFont", "")).lstrip("/")
+            match = classify(name) or classify_fallback(name)       # an exact look-alike if there is one, else the closest
+            if match is None:
+                skipped.setdefault(name, "a symbol font, which no text font can stand in for")
+                continue
+            try:
+                plan = _plan(obj)
+                if isinstance(plan, str):
+                    skipped.setdefault(name, plan)
+                    continue
+                cmap = TTFont(_font_path(*match)).getBestCmap() if match not in _CMAPS else _CMAPS[match]
+                _CMAPS[match] = cmap
+                bad = sorted(c for c, t in plan[0].items() if len(t) != 1 or ord(t) not in cmap)
+                if bad:
+                    skipped.setdefault(name, f"the replacement font lacks the characters for codes {bad[:5]}")
+                    continue
+                plans.append((obj, match, plan))
+            except Exception as error:                          # one odd font must not stop the others
+                skipped.setdefault(name, f"error: {error}")
+        # Fonts that read their codes the same way (same look-alike, same encoding) share one embedded font program.
+        # veraPDF remembers glyph widths per font program, so fonts with different encodings must not share one.
+        shared = {}
+        for obj, match, (mapping, base_name, diffs) in plans:
+            key = (match, base_name, tuple(sorted(diffs.items())), min(mapping), max(mapping))
+            if key not in shared:
+                shared[key] = _shared_descriptor(pdf, match, set(mapping.values()))
+            _apply(pdf, obj, match, mapping, base_name, diffs, shared[key])
+            fixed += 1
+        if fixed:
+            pdf.save(path)
+    notes = [f"Font {n} was left as it is: {why}." for n, why in sorted(skipped.items())]
+    return fixed, notes
+
+
+_CMAPS = {}
+
+
+def _shared_descriptor(pdf, match, chars):
+    family, bold, italic = match
+    source = TTFont(_font_path(*match))
+    scale = 1000.0 / source["head"].unitsPerEm
+    head, hhea, os2, post = source["head"], source["hhea"], source["OS/2"], source["post"]
+    program = _subset_font(_font_path(*match), "".join(chars))
+    style = ("Bold" if bold else "") + ("Italic" if italic else "") or "Regular"
+    name = f"{_tag(FAMILIES[family] + style)}+{FAMILIES[family]}-{style}"
+    flags = 32 | (2 if family in ("serif", "dvserif") else 0) | (1 if family == "mono" else 0) | (64 if italic else 0) \
+        | (262144 if bold else 0)
+    return pdf.make_indirect(pikepdf.Dictionary(
+        Type=pikepdf.Name.FontDescriptor, FontName=pikepdf.Name("/" + name), Flags=flags,
+        FontBBox=pikepdf.Array([round(head.xMin * scale), round(head.yMin * scale),
+                                round(head.xMax * scale), round(head.yMax * scale)]),
+        ItalicAngle=float(post.italicAngle), Ascent=round(hhea.ascent * scale), Descent=round(hhea.descent * scale),
+        CapHeight=round(getattr(os2, "sCapHeight", 0) * scale) or 700, StemV=120 if bold else 80,
+        FontFile2=pdf.make_stream(program, Length1=len(program))))
+
+
+def _apply(pdf, font, match, mapping, base_name, diffs, descriptor):
+    source = TTFont(_font_path(*match))
+    cmap, hmtx = source.getBestCmap(), source["hmtx"]
+    scale = 1000.0 / source["head"].unitsPerEm
+    first, last = min(mapping), max(mapping)
+    original = {}
+    if "/Widths" in font and "/FirstChar" in font:
+        start = int(font["/FirstChar"])
+        original = {start + i: float(w) for i, w in enumerate(font["/Widths"])}
+    widths = []
+    for code in range(first, last + 1):
+        text = mapping.get(code)
+        widths.append(round(hmtx[cmap[ord(text)]][0] * scale) if text else round(original.get(code, 0)))
+    encoding = pikepdf.Dictionary(Type=pikepdf.Name.Encoding, BaseEncoding=pikepdf.Name(base_name))
+    if diffs:
+        items = []
+        previous = None
+        for code in sorted(diffs):
+            if previous is None or code != previous + 1:
+                items.append(code)
+            items.append(pikepdf.Name("/" + diffs[code]))
+            previous = code
+        encoding["/Differences"] = pikepdf.Array(items)
+    font["/Encoding"] = encoding
+    font["/Subtype"] = pikepdf.Name.TrueType
+    font["/BaseFont"] = descriptor["/FontName"]
+    font["/FontDescriptor"] = pdf.make_indirect(pikepdf.Dictionary({k: v for k, v in descriptor.items()}))
+    font["/FirstChar"] = first
+    font["/LastChar"] = last
+    font["/Widths"] = pikepdf.Array(widths)

@@ -1,8 +1,15 @@
+"""The list of fixers: which veraPDF rule each fixer repairs.
+
+To add a fixer: write a function that takes the path of a PDF, repairs it, and returns how many things it changed,
+then add one line to REGISTRY. validate marks the rule as fixable, and the repair step runs the fixer.
+"""
 from .cidset import remove_bad_cidsets
+from .embed_fonts import embed_standard_fonts
 from .unicode_map import add_missing_unicode_maps
 
 # veraPDF rule id ("clause-test") -> (short name for the developer log, function)
 REGISTRY = {
     "7.21.4.2-2": ("incorrect font checklists (CIDSet)", remove_bad_cidsets),
+    "7.21.4.1-1": ("fonts that were not embedded", embed_standard_fonts),
     "7.21.7-1": ("fonts without a Unicode map", add_missing_unicode_maps),
 }

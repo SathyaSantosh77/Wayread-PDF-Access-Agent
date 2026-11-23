@@ -82,3 +82,11 @@ def test_second_run_finds_nothing_to_do(tmp_path):
     path = _save(tmp_path, lambda p: _font(p, Encoding=pikepdf.Name.MacRomanEncoding))
     assert add_missing_unicode_maps(path) == 1
     assert add_missing_unicode_maps(path) == 0
+
+
+def test_a_blank_glyph_name_in_differences_removes_the_base_character(tmp_path):
+    enc = lambda p: pikepdf.Dictionary(Differences=[65, pikepdf.Name("/.notdef")])
+    path = _save(tmp_path, lambda p: _font(p, Encoding=enc(p), FirstChar=60, LastChar=70))
+    add_missing_unicode_maps(path)
+    m = _maps(path)[0]
+    assert 65 not in m and m[66] == "B"                     # code 65 was overridden to "nothing", so it is left unmapped

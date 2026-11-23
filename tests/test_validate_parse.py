@@ -15,11 +15,17 @@ def test_passing_file_has_no_issues():
 
 
 def test_rules_are_marked_fixable_or_not():
-    passed, issues = parse_result(fake(False, [("7.2", 34, 10, "Natural language ..."), ("7.21.4.1", 1, 2, "font programs ...")]))
+    passed, issues = parse_result(fake(False, [("7.2", 34, 10, "Natural language ..."), ("7.21.8", 1, 2, "The .notdef glyph ...")]))
     by_id = {i["id"]: i for i in issues}
     assert not passed
     assert by_id["verapdf:7.2-34"]["fixable"] is True
-    assert by_id["verapdf:7.21.4.1-1"]["fixable"] is False
+    assert by_id["verapdf:7.21.8-1"]["fixable"] is False          # no fixer for this rule yet
+
+
+def test_font_embedding_rule_is_fixable():
+    passed, issues = parse_result(fake(False, [("7.21.4.1", 1, 2, "font programs ...")]))
+    by_id = {i["id"]: i for i in issues}
+    assert by_id["verapdf:7.21.4.1-1"]["fixable"] is True
     assert "fonts are not stored" in by_id["verapdf:7.21.4.1-1"]["description"]
 
 
