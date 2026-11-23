@@ -1,0 +1,340 @@
+
+import io
+import re
+from fontTools.agl import toUnicode as _agl_to_unicode
+from fontTools.encodings.StandardEncoding import StandardEncoding
+from fontTools.ttLib import TTFont
+
+import pikepdf
+
+BAD = {"", "\x00", "﻿", "￾", "�"}          
+
+def _name_to_text(name):
+    """Glyph name -> characters, or '' when the name carries no meaning (".notdef", "g12", "cid5", "SF100000"...)."""
+    if not name or name.startswith("."):
+        return ""
+    if re.fullmatch(r"(g|gid|glyph|cid|index|G)\d+", name):
+        return ""
+    text = _agl_to_unicode(name)
+    return "" if text in BAD else text
+
+
+def _table_from_codec(codec):
+    table = {}
+    for code in range(256):
+        try:
+            text = bytes([code]).decode(codec)
+        except UnicodeDecodeError:
+            continue
+        if text.strip("\x00") and ord(text[0]) >= 0x20 and not 0x7F <= ord(text[0]) < 0xA0:
+            table[code] = text
+    return table
+
+
+_WIN = _table_from_codec("cp1252")
+_MAC = _table_from_codec("mac_roman")
+_STD = {c: _name_to_text(n) for c, n in enumerate(StandardEncoding) if _name_to_text(n)}
+_NAMED = {"/WinAnsiEncoding": _WIN, "/MacRomanEncoding": _MAC, "/StandardEncoding": _STD}
+
+
+def _pdf_encoding(font):
+    """(base table or None, {code: text} from /Differences). base is None when the PDF names no base encoding."""
+    enc = font.get("/Encoding")
+    if enc is None:
+        return None, {}
+    if isinstance(enc, pikepdf.Name):
+        return _NAMED.get(str(enc)), {}
+    base = _NAMED.get(str(enc.get("/BaseEncoding", "")))
+    diffs, code = {}, 0
+    for item in enc.get("/Differences", []):
+        if isinstance(item, pikepdf.Name):
+            text = _name_to_text(str(item)[1:])
+            if text:
+                diffs[code] = text
+            code += 1
+        else:
+            code = int(item)
+    return base, diffs
+
+
+# ---------------------------------------------------------------- reading the embedded font program
+
+def _font_file(descriptor):
+    """(kind, bytes) of the embedded font program, or (None, None)."""
+    if descriptor is None:
+        return None, None
+    for key, kind in (("/FontFile2", "truetype"), ("/FontFile3", "cff"), ("/FontFile", "type1")):
+        if key in descriptor:
+            try:
+                return kind, bytes(descriptor[key].read_bytes())
+            except Exception:
+                return None, None
+    return None, None
+
+
+def _builtin_encoding(kind, data):
+    """{code: text} from the encoding stored inside a Type 1 or CFF font file."""
+    names = {}
+    try:
+        if kind == "cff":
+            from fontTools.cffLib import CFFFontSet
+            cff = CFFFontSet()
+            cff.decompile(io.BytesIO(data), None)
+            top = cff[cff.fontNames[0]]
+            enc = getattr(top, "Encoding", None)
+            if isinstance(enc, str):
+                enc = StandardEncoding if enc == "StandardEncoding" else None
+            if isinstance(enc, (list, tuple)):
+                names = {c: n for c, n in enumerate(enc) if n and n != ".notdef"}
+            elif isinstance(enc, dict):
+                names = dict(enc)
+        elif kind == "type1":
+            from fontTools.t1Lib import T1Font
+            import os
+            import tempfile
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".pfa") as tmp:
+                tmp.write(data)
+            try:
+                font = T1Font(tmp.name)
+                font.parse()
+                enc = font.font.get("Encoding")
+                if enc == "StandardEncoding":
+                    enc = StandardEncoding
+                if isinstance(enc, (list, tuple)):
+                    names = {c: n for c, n in enumerate(enc) if n and n != ".notdef"}
+                elif isinstance(enc, dict):
+                    names = dict(enc)
+            finally:
+                os.unlink(tmp.name)
+    except Exception:
+        return {}
+    return {c: t for c, t in ((c, _name_to_text(n)) for c, n in names.items()) if t}
+
+
+def _truetype(data):
+    try:
+        return TTFont(io.BytesIO(data), lazy=True)
+    except Exception:
+        return None
+
+
+def _tt_cmap_tables(tt):
+    out = {}
+    try:
+        for t in tt["cmap"].tables:
+            out[(t.platformID, t.platEncID)] = t.cmap
+    except Exception:
+        pass
+    return out
+
+
+def _tt_gid_to_text(tt):
+    """{glyph id: text} for a TrueType/OpenType font: Unicode cmap first, then glyph names, then Mac cmap."""
+    result = {}
+    try:
+        order = tt.getGlyphOrder()
+    except Exception:
+        return result
+    index = {name: gid for gid, name in enumerate(order)}
+    tables = _tt_cmap_tables(tt)
+    for key in ((3, 10), (3, 1), (0, 4), (0, 3), (0, 2), (0, 1), (0, 0)):   # real Unicode tables
+        for uni, name in sorted(tables.get(key, {}).items(), reverse=True):  # smaller code points win ties
+            gid = index.get(name)
+            if gid is not None and not (0xE000 <= uni <= 0xF8FF) and uni >= 0x20:
+                result[gid] = chr(uni)
+    for code, name in tables.get((1, 0), {}).items():                      # Mac Roman table
+        gid = index.get(name)
+        if gid is not None and gid not in result:
+            text = _MAC.get(code)
+            if text:
+                result[gid] = text
+    for gid, name in enumerate(order):                                      # glyph names from the 'post' table
+        if gid not in result:
+            text = _name_to_text(name)
+            if text:
+                result[gid] = text
+    return result
+
+
+def _tt_simple_codes(tt, symbolic_ok=True):
+    """{code: text} for a simple TrueType font with no usable PDF encoding."""
+    gid_text = _tt_gid_to_text(tt)
+    index = {n: g for g, n in enumerate(tt.getGlyphOrder())}
+    tables = _tt_cmap_tables(tt)
+    out = {}
+    sym = tables.get((3, 0), {})
+    for code in range(256):
+        name = sym.get(0xF000 + code) or sym.get(code) or tables.get((1, 0), {}).get(code)
+        gid = index.get(name) if name else None
+        if gid is not None and gid in gid_text:
+            out[code] = gid_text[gid]
+    return out
+
+
+# ---------------------------------------------------------------- building the /ToUnicode map
+
+def _hex16(text):
+    return text.encode("utf-16-be").hex().upper()
+
+
+def _cmap_bytes(mapping, code_bytes):
+    width = code_bytes * 2
+    lines = ["/CIDInit /ProcSet findresource begin", "12 dict begin", "begincmap",
+             "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
+             "/CMapName /Adobe-Identity-UCS def", "/CMapType 2 def",
+             "1 begincodespacerange", f"<{'0' * width}> <{'F' * width}>", "endcodespacerange"]
+    items = sorted(mapping.items())
+    for start in range(0, len(items), 100):
+        chunk = items[start:start + 100]
+        lines.append(f"{len(chunk)} beginbfchar")
+        lines += [f"<{code:0{width}X}> <{_hex16(text)}>" for code, text in chunk]
+        lines.append("endbfchar")
+    lines += ["endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end"]
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
+def _simple_font_mapping(font):
+    subtype = str(font.get("/Subtype"))
+    descriptor = font.get("/FontDescriptor")
+    kind, data = _font_file(descriptor)
+    base, diffs = _pdf_encoding(font)
+    mapping = {}
+    if base is not None:
+        mapping.update(base)
+    mapping.update(diffs)
+    first = int(font.get("/FirstChar", 0))
+    last = int(font.get("/LastChar", 255))
+    wanted = range(max(first, 0), min(last, 255) + 1)
+    if base is None and data:                                   # no named base encoding: use what the font file says
+        if kind in ("cff", "type1"):
+            builtin = _builtin_encoding(kind, data)
+            for code, text in builtin.items():
+                mapping.setdefault(code, text)
+        elif kind == "truetype":
+            tt = _truetype(data)
+            if tt is not None:
+                for code, text in _tt_simple_codes(tt).items():
+                    mapping.setdefault(code, text)
+    if base is None and not data and subtype != "/TrueType":
+        for code, text in _STD.items():                         # unembedded Type 1 with no encoding: Standard
+            mapping.setdefault(code, text)
+    if kind == "truetype" and data and base is not None:         # fill gaps from the font's own tables
+        tt = _truetype(data)
+        if tt is not None:
+            for code, text in _tt_simple_codes(tt).items():
+                mapping.setdefault(code, text)
+    return {c: t for c, t in mapping.items() if c in wanted and t not in BAD}
+
+
+def _cid_font_mapping(font):
+    """Mapping for a Type0 font whose codes are glyph ids/CIDs (Identity-H/V). Returns ({code: text}, 2) or None."""
+    enc = font.get("/Encoding")
+    if not isinstance(enc, pikepdf.Name) or str(enc) not in ("/Identity-H", "/Identity-V"):
+        return None
+    descendants = font.get("/DescendantFonts")
+    if not descendants or len(descendants) == 0:
+        return None
+    cid = descendants[0]
+    kind, data = _font_file(cid.get("/FontDescriptor"))
+    if not data:
+        return None
+    gid_text = {}
+    if kind == "truetype" or (kind == "cff" and data[:4] in (b"OTTO", b"\x00\x01\x00\x00", b"true")):
+        tt = _truetype(data)
+        if tt is not None:
+            gid_text = _tt_gid_to_text(tt)
+    elif kind == "cff":
+        try:
+            from fontTools.cffLib import CFFFontSet
+            cff = CFFFontSet()
+            cff.decompile(io.BytesIO(data), None)
+            top = cff[cff.fontNames[0]]
+            if hasattr(top, "ROS"):                             # CID-keyed: glyph names carry no meaning
+                return None
+            gid_text = {g: _name_to_text(n) for g, n in enumerate(top.charset)}
+        except Exception:
+            return None
+    if not gid_text:
+        return None
+    c2g = cid.get("/CIDToGIDMap")
+    mapping = {}
+    if isinstance(c2g, pikepdf.Stream):
+        raw = bytes(c2g.read_bytes())
+        for code in range(len(raw) // 2):
+            gid = (raw[2 * code] << 8) | raw[2 * code + 1]
+            if gid_text.get(gid):
+                mapping[code] = gid_text[gid]
+    else:
+        mapping = {g: t for g, t in gid_text.items() if t}
+    return {c: t for c, t in mapping.items() if t not in BAD}, 2
+
+
+def _read_existing_map(stream):
+    """Read the bfchar and bfrange entries of an existing /ToUnicode map: ({code: text}, code length in bytes)."""
+    try:
+        text = bytes(stream.read_bytes()).decode("latin-1")
+    except Exception:
+        return None, 1
+
+    def uni(hexstr):
+        try:
+            return bytes.fromhex(hexstr).decode("utf-16-be")
+        except Exception:
+            return ""
+
+    mapping, code_len = {}, 0
+    for block in re.findall(r"beginbfchar(.*?)endbfchar", text, re.S):
+        for src, dst in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>", block):
+            code_len = code_len or len(src) // 2
+            mapping[int(src, 16)] = uni(dst)
+    for block in re.findall(r"beginbfrange(.*?)endbfrange", text, re.S):
+        for lo, hi, dst in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", block):
+            code_len = code_len or len(lo) // 2
+            base = uni(dst)
+            if not base:
+                continue
+            for i, code in enumerate(range(int(lo, 16), min(int(hi, 16), int(lo, 16) + 65535) + 1)):
+                mapping[code] = base[:-1] + chr(ord(base[-1]) + i)
+        for lo, hi, arr in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[(.*?)\]", block, re.S):
+            code_len = code_len or len(lo) // 2
+            for i, dst in enumerate(re.findall(r"<([0-9A-Fa-f]*)>", arr)):
+                mapping[int(lo, 16) + i] = uni(dst)
+    return mapping, code_len or 1
+
+
+def add_missing_unicode_maps(path):
+    """Add a /ToUnicode map to every font that lacks one, and fill the gaps in maps that are incomplete, whenever the
+    characters can be worked out. Existing entries are never changed. Returns the number of fonts fixed."""
+    fixed = 0
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        for obj in pdf.objects:
+            if not isinstance(obj, pikepdf.Dictionary) or obj.get("/Type") != "/Font":
+                continue
+            subtype = str(obj.get("/Subtype"))
+            try:
+                if subtype in ("/Type1", "/MMType1", "/TrueType"):
+                    mapping, code_bytes = _simple_font_mapping(obj), 1
+                elif subtype == "/Type0":
+                    result = _cid_font_mapping(obj)
+                    if result is None:
+                        continue
+                    mapping, code_bytes = result
+                else:
+                    continue                                    # Type 3 and anything else: leave alone
+                existing = {}
+                if "/ToUnicode" in obj:
+                    existing, code_bytes = _read_existing_map(obj["/ToUnicode"])
+                    if existing is None:
+                        continue                                # a map we cannot read: do not touch it
+                new = {c: t for c, t in mapping.items() if existing.get(c, "") in BAD and t not in BAD}
+                if not new:
+                    continue
+                merged = {c: t for c, t in existing.items() if t not in BAD}
+                merged.update(new)
+                obj["/ToUnicode"] = pdf.make_stream(_cmap_bytes(merged, code_bytes))
+            except Exception:
+                continue                                        # one odd font must not stop the others
+            fixed += 1
+        if fixed:
+            pdf.save(path)
+    return fixed

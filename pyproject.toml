@@ -15,6 +15,7 @@ dependencies = [
     "langdetect",
     "pdfplumber",
     "pillow",
+    "fonttools",
 ]
 
 [project.optional-dependencies]

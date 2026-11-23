@@ -40,3 +40,12 @@
 - `validate.py`: a rule is "fixable" if the metadata step or the registry can repair it. Added a plain description for 7.21.4.2-2.
 - `graph.py`: the repair edge now goes validate -> apply_fixers -> metadata -> placeholders -> validate. New tests in `tests/test_apply_fixers.py` and one more in `tests/test_validate_parse.py`.
 - Measured on the 29 sample PDFs: rule 7.21.4.2-2 no longer fails on any file (it failed on 8). Files passing PDF/UA went from 4 to 5. No file got worse. Other font rules still block most files.
+
+## Second fixer, Unicode map (veraPDF rule 7.21.7-1) (2026-11-23)
+- New `fixers/unicode_map.py`: `add_missing_unicode_maps(path)` writes a /ToUnicode map for fonts that lack one, and fills the gaps in maps that are incomplete. Existing entries are never changed. Returns how many fonts it fixed.
+- Where the characters come from, in order: the PDF's own encoding (WinAnsi, MacRoman, Standard, plus /Differences glyph names through the Adobe Glyph List); the built-in encoding of an embedded Type 1 or CFF font; the embedded font's own tables (TrueType cmap and glyph names, which also handles Identity-H fonts). If none gives an answer the code is left out. We never invent characters.
+- Left alone: Type 3 fonts, CID-keyed CFF fonts, meaningless glyph names (g183, gid00134), TeX math fonts, Symbol control codes, subset TrueType fonts with no cmap and no names.
+- `registry.py`: one new line for "7.21.7-1". The repair loop, backup and undo from the CIDSet stage work unchanged.
+- New tests: `tests/test_unicode_map.py` (7 tests, builds its own PDFs). Whole suite in my sandbox: 197 passed, 7 skipped.
+- Measured on the 29 sample PDFs with veraPDF and OCR: failing checks for rule 7.21.7-1 went from 6761 to 253, and files failing it from 9 to 7. Files passing PDF/UA stayed at 5, because those files still fail other font rules. No file got worse.
+- `pyproject.toml`: added `fonttools` to the dependencies. The fixer imports it, and the Hugging Face Space installs from this file.
