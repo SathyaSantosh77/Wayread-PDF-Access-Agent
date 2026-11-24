@@ -136,8 +136,7 @@ def _plan(font):
     mapping = _simple_font_mapping(font)
     if not mapping:
         return "could not work out which characters its codes stand for"
-    first = int(font.get("/FirstChar", 0)) if "/FirstChar" in font else min(mapping)
-    last = int(font.get("/LastChar", 255)) if "/LastChar" in font else max(mapping)
+    first, last = 0, 255                                        # cover every code: a document may use codes its width list skips
     base, _ = _pdf_encoding(font)
     base_name = "/MacRomanEncoding" if base is _MAC else "/WinAnsiEncoding"
     table = _MAC if base is _MAC else _WIN

@@ -13,7 +13,7 @@ import subprocess
 from ..fixers.registry import REGISTRY
 
 # Rules that the metadata node can repair without any AI model.
-FIXABLE_BY_METADATA = {"7.1-8", "7.1-10", "7.2-34", "7.18.3-1", "7.2-22", "7.2-24"}
+FIXABLE_BY_METADATA = {"7.1-8", "7.1-9", "7.1-10", "7.2-34", "7.18.3-1", "7.2-22", "7.2-24", "5-1"}
 # Rules that have a fixer in the registry (see fixers/registry.py).
 FIXABLE_RULES = FIXABLE_BY_METADATA | set(REGISTRY)
 
@@ -22,6 +22,11 @@ PLAIN = {
     "7.21.4.1-1": "Some fonts are not stored inside the file, so the text may look or sound wrong on another computer.",
     "7.21.4.2-2": "A font has an incorrect list of its glyphs. The agent deletes the optional list.",
     "7.21.7-1": "Some characters have no text equivalent, so a screen reader may skip or mispronounce them.",
+    "7.10-1": "A layer setting has no name. The agent names it.",
+    "7.21.4.2-1": "A font has an incorrect list of its characters. The agent deletes the optional list.",
+    "7.21.3.2-1": "A font is missing its glyph map. The agent writes the default one.",
+    "7.21.8-1": "Some codes, such as tab and line break, are drawn as missing glyphs. The agent maps them to a space.",
+    "7.21.4.1-2": "Some codes, such as tab and line break, are drawn as missing glyphs. The agent maps them to a space.",
     "7.1-8": "The file is missing the document information a screen reader and PDF/UA need.",
     "7.2-34": "The language of the text is not set.",
     "7.18.1-3": "A form field has no label, so a screen reader cannot say what to type.",

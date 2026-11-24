@@ -4,12 +4,19 @@ To add a fixer: write a function that takes the path of a PDF, repairs it, and r
 then add one line to REGISTRY. validate marks the rule as fixable, and the repair step runs the fixer.
 """
 from .cidset import remove_bad_cidsets
+from .control_codes import map_control_codes_to_space
 from .embed_fonts import embed_standard_fonts
+from .small_fixes import add_identity_cid_to_gid_map, name_unnamed_layer_configs, remove_bad_charsets
 from .unicode_map import add_missing_unicode_maps
 
 # veraPDF rule id ("clause-test") -> (short name for the developer log, function)
 REGISTRY = {
     "7.21.4.2-2": ("incorrect font checklists (CIDSet)", remove_bad_cidsets),
     "7.21.4.1-1": ("fonts that were not embedded", embed_standard_fonts),
+    "7.21.4.2-1": ("incorrect font character lists (CharSet)", remove_bad_charsets),
+    "7.21.3.2-1": ("CID fonts without a glyph map", add_identity_cid_to_gid_map),
+    "7.10-1": ("unnamed layer configurations", name_unnamed_layer_configs),
+    "7.21.8-1": ("control codes drawn as missing glyphs", map_control_codes_to_space),
+    "7.21.4.1-2": ("control codes drawn as missing glyphs", map_control_codes_to_space),
     "7.21.7-1": ("fonts without a Unicode map", add_missing_unicode_maps),
 }

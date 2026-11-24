@@ -2,6 +2,7 @@
 
 No AI model is involved. This is the step that took 8 of 10 test files from failing to passing.
 """
+import re
 import os
 
 import pikepdf
@@ -37,6 +38,27 @@ def _title_is_missing(title):
     return not t or t in GENERIC_TITLES or t.endswith((".doc", ".docx", ".indd", ".tex", ".pdf"))
 
 
+def _wrap_xmp(pdf):
+    """Repair two faults that old producers left in the XMP packet and that make validators skip it entirely:
+    a missing <x:xmpmeta> wrapper, and a Description tag that has both `about=""` and `rdf:about=""`."""
+    meta = pdf.Root.get("/Metadata")
+    if meta is None:
+        return
+    data = bytes(meta.read_bytes())
+    fixed = data
+    if b"xmpmeta" not in fixed and b"<rdf:RDF" in fixed:
+        start, end = fixed.find(b"<rdf:RDF"), fixed.rfind(b"</rdf:RDF>") + len(b"</rdf:RDF>")
+        fixed = fixed[:start] + b'<x:xmpmeta xmlns:x="adobe:ns:meta/">' + fixed[start:end] + b"</x:xmpmeta>" + fixed[end:]
+
+    def drop_plain_about(tag):
+        text = tag.group(0)
+        return re.sub(rb'\sabout=""', b"", text) if b'rdf:about=' in text else text
+
+    fixed = re.sub(rb"<rdf:Description\b[^>]*>", drop_plain_about, fixed)
+    if fixed != data:
+        meta.write(fixed)
+
+
 def metadata(state):
     path = state["working_pdf"]
     asked = state.get("lang")
@@ -59,6 +81,7 @@ def metadata(state):
         if prefs is None:
             root.ViewerPreferences = prefs = pdf.make_indirect(Dictionary())
         prefs.DisplayDocTitle = True
+        _wrap_xmp(pdf)
         with pdf.open_metadata(set_pikepdf_as_editor=False) as meta:
             meta["dc:title"] = title
             meta["pdfuaid:part"] = "1"
