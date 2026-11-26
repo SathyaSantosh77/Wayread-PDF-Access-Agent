@@ -95,6 +95,8 @@ What is different, in the tools reviewed: chart descriptions built from extracte
 
 ## Getting started
 
+**Windows app:** download the zip from the [latest release](../../releases/latest), unzip the whole folder, and run PDFAccess.exe. Java 21 must be installed.
+
 You need Python 3.10+ and Java 11 or newer (Temurin 21 works; Java 8 does not).
 
 ```bash
