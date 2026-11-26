@@ -87,3 +87,6 @@
 - `README.md` rewritten in the style of a portfolio project page: pitch, pipeline picture, results table (24 of 29 files pass PDF/UA-1), design choices, related work (pdf-a11y, accesspdf, OpenDataLoader, NVDA add-ons), install, tech stack, project structure.
 - `requirements.txt`: added `fonttools`.
 - CI badge added to the top of the README. The workflow itself (`.github/workflows/ci.yml`, Windows, Python 3.13, Java 21, pytest) was written by Santosh and merged separately. It does not run veraPDF, OCR or Ollama.
+
+## README, CHANGELOG update with Github Actions (2026-11-26)
+"Added GitHub Actions CI (tests on every push and PR) and a release workflow that builds PDFAccess.exe on version tags. First release: v0.1.0."
