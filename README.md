@@ -1,115 +1,185 @@
-# pdfaccess
+# Wayread
 
-> DRAFT. Lines marked [CHECK] need you to confirm or re-measure them before this goes public. Delete this note when done.
+![CI](https://github.com/SathyaSantosh77/pdf-access-agent/actions/workflows/ci.yml/badge.svg)
 
-A free, local, open-source agent that makes PDFs readable for blind and low-vision people. It runs on your own computer, never overwrites the original, and says plainly what it fixed and what still needs a person.
+**Make any PDF readable with a screen reader. Free, local, and honest about what it could not fix.**
 
-It is built around one person: a blind student who opens a course PDF with a screen reader such as NVDA. It is not legal advice and does not claim ADA, WCAG or PDF/UA compliance for a file. It reports what it checked.
+> A blind student opens a course PDF and hears a wall of text with no headings, no tables and "image 3" for every chart. Wayread repairs the file, checks its own work, and tells you plainly what still needs a person.
 
-## What it does
+**[Try the demo](https://huggingface.co/spaces/Sathya77/PDF-Access-Agent)** (quick fixes only; chart descriptions need a local model)
 
-Pick a PDF (a window, drag and drop, or the command line). The agent saves a repaired copy next to it and writes a plain-language report.
+---
 
-1. **Structure.** Adds headings, reading order and tables with the open-source tagger opendataloader-pdf.
-2. **Document settings.** Sets the language, the title and the flags screen readers need.
-3. **Scans.** Reads scanned pages with OCR (OCRmyPDF and Tesseract) when they are installed.
-4. **Pictures.** A picture it cannot describe safely keeps an honest placeholder ("Image on page 3. No description available yet.") and is listed in the report. A local AI model (Ollama) can describe charts.
-5. **Tables that are pictures.** Read by code and written back as a real table (see below).
-6. **Check.** Validates against PDF/UA-1 with veraPDF and repairs what it can, in a loop.
+## What is this?
 
-## Design choices (the interesting part)
+Wayread (command name `pdfaccess`) is an agent built with LangGraph. It takes a PDF, adds the structure a screen reader needs, checks the result against the PDF/UA-1 standard with veraPDF, repairs what it can, and tries again.
 
-- **The model never writes the final sentence.** For charts, a local vision model only returns the chart type and the numbers it reads. Our own code writes the sentence, with no trend or interpretation words. If the numbers fail a sanity check, the chart keeps its placeholder.
-- **Tables are read by code, not guessed by a model.** A model is used only to say "this picture is a table". The grid comes from the ruling lines, the words from Tesseract, so no word can be invented. The result is written as invisible text tagged Table, TR, TH, TD, so NVDA reads it cell by cell. If the grid is unclear or a word is uncertain, the placeholder stays and the report says why.
-- **No silent failures.** Every skipped or uncertain step appears in the report.
-- **The original is never changed.** If the repaired file is open in a reader, the copy is saved under a new number.
-- **Free and private.** Everything runs locally. Nothing is uploaded.
+It is built around one person: a **blind or low-vision student** who opens a course PDF with a screen reader such as NVDA. Every message it shows can be read by a screen reader, and it works from the keyboard.
 
-## Install
+---
+
+## What it fixes (currently)
+
+| Problem a screen-reader user hits | What Wayread does |
+|---|---|
+| No headings, so no way to jump around | Adds headings, lists and reading order with the open-source tagger OpenDataLoader |
+| Tables read as loose words | Adds real table tags with header cells |
+| Document language and title missing | Detects and sets them (the reader picks the right voice) |
+| Scanned pages are only pictures | Reads them with OCR (OCRmyPDF and Tesseract) |
+| Pictures announced as "image 3" | Replaces the fake text with an honest "No description available yet" and lists it in the report |
+| Charts with no description | A local vision model returns the chart type and numbers; our code writes the sentence |
+| A table that is only a picture | Read by code from its ruling lines and written back as a real, invisible table |
+| Fonts missing or with no text mapping, so text is read as wrong letters | Embeds free look-alike fonts and writes the missing Unicode maps |
+| Dozens of small standard-rule failures | One small repair per rule, each with an automatic undo |
+
+---
+
+## Results
+
+Measured on **29 openly licensed PDFs** (MIT OpenCourseWare, Government of Canada, Statistics Canada) with veraPDF 1.28.2, OCR on, no chart model. The PDFs are not in this repository; see `sample-pdfs/SOURCES.md`. Measured 2026-11-24 in a Linux test environment; your Windows PC may differ slightly.
+
+| Category | Result |
+|---|---|
+| Document language set | 29 of 29 |
+| Document title shown | 29 of 29 |
+| Tagged | 29 of 29 |
+| Headings found | 25 of 29 (three scans and one worksheet have none) |
+| Tables with header cells | 10 of 10 files that contain tables (37 tables) |
+| Pictures with alt text (real or an honest placeholder) | 1038 of 1038 |
+| Scanned pages read with OCR | 36 of 36 |
+| **Whole file passes PDF/UA-1** | **24 of 29** |
+
+How the last row grew, one kind of repair at a time: **4, then 5, then 17, then 21, then 24** files out of 29.
+
+---
+
+## How it works
+
+One LangGraph pipeline:
+
+1. **Inspect:** copies the file, rejects encrypted PDFs, finds scanned pages.
+2. **OCR:** only if scanned pages exist.
+3. **Tag:** headings, reading order, tables.
+4. **Settings:** language, title and the flags PDF/UA needs.
+5. **Placeholders:** honest text for pictures that cannot be described safely.
+6. **Validate:** veraPDF checks PDF/UA-1.
+7. **Repair loop:** each failing rule that has a fixer is repaired, the result is checked again, and a repair that breaks the file is undone. The loop stops when nothing fixable is left or a round changes nothing.
+8. **Charts** (optional): a local model describes charts.
+9. **Report:** what was fixed and what needs a person.
+
+Exit codes: 0 = passed with nothing left for a person, 2 = partly fixed, 1 = error.
+
+---
+
+## Design choices
+
+1. **The model never writes the final sentence.** For a chart, the local vision model only returns the chart type and the numbers. Our code writes the sentence, with no trend or interpretation words. If the numbers fail a sanity check, the chart keeps its placeholder.
+2. **Tables are read by code, not guessed.** A model only says "this picture is a table". The grid comes from the ruling lines and the words from Tesseract, so no word can be invented.
+3. **No silent failures.** Every skip appears in the report. A repair that damages the file is undone.
+4. **Fixers do not invent anything.** A fixer fills a gap from information already in the file (its encoding, its font tables). If it cannot work out the real character, it leaves the code out rather than guess.
+
+---
+
+## Related work
+
+This is not the first open-source PDF remediator, and the plain pipeline (tag, set language, validate with veraPDF, local model for alt text) is not new.
+
+- **pdf-a11y** and **accesspdf**: free, local tools that tag PDFs and draft alt text with local vision models.
+- **NVDA add-ons** such as AI Content Describer and Vision Assistant Pro describe an image on demand. They speak to one user and do not change the file.
+- **Commercial services** (for example CommonLook, Equidox, Grackle) fix files for institutions at a cost.
+- **OpenDataLoader PDF** does the tagging step in Wayread. Wayread builds on it.
+
+What is different, in the tools reviewed: chart descriptions built from extracted data and written by code, tables read by code, a repair loop with one small fixer per standard rule and an undo for each, honest placeholders, a blind student as the person who runs it, and a published results table. Details and sources: `docs/related-work-and-novelty.md`.
+
+---
+
+## Getting started
 
 You need Python 3.10+ and Java 11 or newer (Temurin 21 works; Java 8 does not).
 
-    pip install -r requirements.txt     # or: pip install -e ".[gui]" for the window
+```bash
+git clone https://github.com/SathyaSantosh77/pdf-access-agent.git
+cd pdf-access-agent
+pip install -r requirements.txt        # or: pip install -e ".[gui]" for the window
 
-Optional programs, each making the agent do more (run `python -m pdfaccess check` to see what it finds):
+python -m pdfaccess check              # shows what is installed
+python -m pdfaccess fix "file.pdf"     # repair one file
+python -m pdfaccess gui                # the window
+python -m pdfaccess tree "file (accessible).pdf"   # print the structure tree
+```
+
+Optional programs, each making it do more:
 
 | Program | Needed for |
 |---|---|
 | veraPDF | checking the result against PDF/UA |
 | Tesseract, OCRmyPDF, Ghostscript | scanned pages and table pictures |
-| Ollama and a vision model, for example `qwen2.5vl:7b` | chart and table pictures |
+| Ollama and a vision model, for example `qwen2.5vl:7b` | chart pictures |
 
-## Use
+A real structure tree from a repaired file (`pdfaccess tree`):
 
-    python -m pdfaccess fix "file.pdf"        # one file
-    python -m pdfaccess gui                   # the window
-    python -m pdfaccess tree "file (accessible).pdf"   # print the structure tree to check by hand
-    python -m pdfaccess check                 # what is installed
+```
+H1  (page 1)
+P  (page 1)
+H2  (page 1)
+P  (page 1)
+L  (page 1)
+  LI  (page 1)
+    Lbl  (page 1)
+    LBody  (page 1)
+```
 
-## Results [CHECK: re-run the batch with the final code and paste the real table]
+---
 
-Measured on 29 openly licensed PDFs (MIT OpenCourseWare, Government of Canada publications, Statistics Canada). The files are not in this repository; see `sample-pdfs/SOURCES.md`.
+## Tech stack
 
-| What | Result | Date |
-|---|---|---|
-| Language and title set | 29 of 29 | 2026-11-15 [CHECK] |
-| Headings found | 28 of 29 | 2026-11-15 [CHECK] |
-| Tables structured | 37 of 37 | 2026-11-15 [CHECK] |
-| Scanned pages read with OCR | 36 of 36 | 2026-11-15 [CHECK] |
-| Pass full PDF/UA-1 check | 2 of 29 | 2026-11-15 [CHECK] |
+| | |
+|---|---|
+| **Agent framework** | LangGraph |
+| **PDF editing** | pikepdf, pypdf, pdfplumber, Pillow |
+| **Tagging** | OpenDataLoader PDF (Java) |
+| **Checking** | veraPDF 1.28 (PDF/UA-1) |
+| **Fonts** | fontTools; Liberation and DejaVu fonts shipped for embedding |
+| **OCR** | OCRmyPDF, Tesseract, Ghostscript |
+| **Chart model** | Ollama, `qwen2.5vl:7b` (local) |
+| **Window** | wxPython, packaged with PyInstaller |
+| **Demo** | Gradio on a Hugging Face Space |
+| **Tests** | pytest |
 
-The PDF/UA number is low, and that is reported honestly. The main causes are fonts not stored inside the file, characters with no Unicode text, and one font-table rule that the agent can fix but does not yet. Table pictures read by the new grid reader have not been measured on the whole set yet [CHECK].
+---
 
-## Listening test
+## Project structure
 
-[CHECK: write 3 to 5 sentences from your own NVDA test. For example: on a course PDF the original was unclear about whether a line was a heading or a list item, and after the agent every heading and list was announced correctly. Add what you fixed after listening: an Acrobat error from a damaged colour table, a table picture read as rows and columns, a long description that wrapped.]
+```
+src/pdfaccess/
+  graph.py               # the LangGraph pipeline
+  cli.py, gui.py         # command line and window
+  nodes/                 # one file per step: inspect, ocr, tag, metadata,
+                         #   placeholders, validate, apply_fixers, describe_charts, report
+  fixers/                # one repair per veraPDF rule
+    registry.py          #   rule id -> fixer (adding a fixer is one line)
+    cidset.py, unicode_map.py, embed_fonts.py, small_fixes.py, control_codes.py, tex_names.py
+  fonts/                 # Liberation and DejaVu fonts used for embedding
+  describe.py            # sentences for charts and tables, written by code
+  chart_model.py         # the only code that talks to the local model
+  table_grid.py, table_layer.py   # tables read from pictures, written back as real tables
+tests/                   # unit tests that build their own small PDFs
+docs/                    # walkthroughs, change log, related work
+```
 
-## Related work
-
-This project is not the first open-source PDF remediator, and the plain pipeline (tag, set language, validate with veraPDF, use a local model for alt text) is not new.
-
-- **pdf-a11y** and **accesspdf**: free, local tools that tag PDFs and draft alt text with local vision models.
-- **NVDA add-ons** such as AI Content Describer and Vision Assistant Pro describe an image on demand. They speak to one user and do not change the file.
-- **Commercial services** (for example CommonLook, Equidox, Grackle) fix files for institutions at a cost.
-
-What is different here, in the tools reviewed: chart descriptions built from extracted data and written by code, tables read by code rather than guessed, honest placeholders and no silent failures, a blind student as the person who runs it, and a published results table. Details and sources: `docs/related-work-and-novelty.md`.
-
-## Limits
-
-- Tables without ruling lines are not read as real tables yet.
-- Table pictures with non-Latin text keep a placeholder.
-- Drawings and arrows inside tables are listed in the report, not described.
-- Math is not handled yet (planned: MathML).
-- Charts described by a small local model can be wrong. They are marked as AI-written inside the file and the report asks for a check.
-- Full PDF/UA compliance is not guaranteed. The report says what the checker found.
+---
 
 ## Tests
 
-    pip install pytest reportlab
-    python -m pytest tests -q
+```bash
+pip install pytest reportlab
+python -m pytest -q
+```
 
-## CI/CD (GitHub Actions)
+Tests that need outside programs are skipped when those are missing. The same tests run on every push (see `.github/workflows/ci.yml`).
 
-Two workflows live in `.github/workflows/`:
-
-| Workflow | Runs when | What it does |
-|---|---|---|
-| `ci.yml` (CI) | every push and pull request | On a clean Windows machine: installs Python 3.13, Java 21 and the agent, then runs the tests. A red ✗ means do not merge. |
-| `release.yml` (CD) | a version tag such as `v0.1.0` is pushed | Runs the tests, builds `PDFAccess.exe` with `packaging\build_exe.bat`, zips it and publishes it as a GitHub Release with notes made from the commits. |
-
-Tests that need veraPDF, Tesseract or OCRmyPDF are skipped on GitHub's machine, because those programs are not installed there.
-
-Everyday flow: make a branch, push it, wait for the green tick, open a pull request, merge into `main`.
-
-To publish a new version:
-
-    git switch main
-    git pull
-    git tag v0.1.0
-    git push origin v0.1.0
-
-The zip appears under Releases a few minutes later. Use a new number each time (`v0.1.1`, `v0.2.0`).
+---
 
 ## License
 
-MIT. See LICENSE. Third-party tools keep their own licenses.
+MIT. See `LICENSE`. Third-party tools keep their own licences.

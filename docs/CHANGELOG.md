@@ -82,3 +82,8 @@
 - New tests: `tests/test_small_fixes.py` (9 tests). Sandbox: 43 passed.
 - Measured on the 29 sample PDFs with veraPDF and OCR: files passing PDF/UA went from 21 to 24 (biology lecture 5 notes, intro Python problem set 1, care workers infographic). No file got worse and no new rule failed.
 - Not fixable by this approach, and why: the DFO scan (OCR text layer font has no glyphs, 28 uses of ".notdef"); regression slides (symbol font control codes, a font that lacks accent glyphs, widths that would shift the layout); gender infographic and productivity paper equations (glyph names such as "g20" carry no meaning, so the character would have to be guessed); ZapfDingbats (no free look-alike checked for licence yet).
+
+## README, CI and requirements (2026-11-24)
+- `README.md` rewritten in the style of a portfolio project page: pitch, pipeline picture, results table (24 of 29 files pass PDF/UA-1), design choices, related work (pdf-a11y, accesspdf, OpenDataLoader, NVDA add-ons), install, tech stack, project structure.
+- `requirements.txt`: added `fonttools`.
+- CI badge added to the top of the README. The workflow itself (`.github/workflows/ci.yml`, Windows, Python 3.13, Java 21, pytest) was written by Santosh and merged separately. It does not run veraPDF, OCR or Ollama.

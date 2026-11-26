@@ -1,4 +1,4 @@
-# The packages the agent needs to run. Install with:  pip install -r requirements.txt
+# The packages Wayread needs to run. Install with:  pip install -r requirements.txt
 # Needs Python 3.10 or newer. Java 11+ must also be installed (the tagger and veraPDF run on it).
 # Optional outside programs, not pip packages: Tesseract, OCRmyPDF, Ghostscript, veraPDF, Ollama.
 langgraph
@@ -8,6 +8,7 @@ opendataloader-pdf
 langdetect
 pdfplumber
 pillow
+fonttools
 
 # The window (optional). The command line works without it:
 # wxPython
