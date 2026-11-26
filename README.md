@@ -88,6 +88,28 @@ What is different here, in the tools reviewed: chart descriptions built from ext
     pip install pytest reportlab
     python -m pytest tests -q
 
+## CI/CD (GitHub Actions)
+
+Two workflows live in `.github/workflows/`:
+
+| Workflow | Runs when | What it does |
+|---|---|---|
+| `ci.yml` (CI) | every push and pull request | On a clean Windows machine: installs Python 3.13, Java 21 and the agent, then runs the tests. A red ✗ means do not merge. |
+| `release.yml` (CD) | a version tag such as `v0.1.0` is pushed | Runs the tests, builds `PDFAccess.exe` with `packaging\build_exe.bat`, zips it and publishes it as a GitHub Release with notes made from the commits. |
+
+Tests that need veraPDF, Tesseract or OCRmyPDF are skipped on GitHub's machine, because those programs are not installed there.
+
+Everyday flow: make a branch, push it, wait for the green tick, open a pull request, merge into `main`.
+
+To publish a new version:
+
+    git switch main
+    git pull
+    git tag v0.1.0
+    git push origin v0.1.0
+
+The zip appears under Releases a few minutes later. Use a new number each time (`v0.1.1`, `v0.2.0`).
+
 ## License
 
 MIT. See LICENSE. Third-party tools keep their own licenses.
