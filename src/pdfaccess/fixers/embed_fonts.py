@@ -31,7 +31,7 @@ from fontTools.agl import toUnicode as _agl_to_unicode
 from fontTools.encodings.StandardEncoding import StandardEncoding
 from fontTools.ttLib import TTFont
 
-from .unicode_map import _MAC, _WIN, _name_to_text, _pdf_encoding, _simple_font_mapping
+from .unicode_map import _MAC, _WIN, _pdf_encoding, _simple_font_mapping
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts")
 FAMILIES = {"sans": "LiberationSans", "serif": "LiberationSerif", "mono": "LiberationMono",

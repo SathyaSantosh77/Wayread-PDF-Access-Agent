@@ -1,4 +1,3 @@
-import pytest
 from PIL import Image
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter

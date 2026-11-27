@@ -3,7 +3,6 @@ import shutil
 
 import pdfplumber
 import pytest
-from PIL import Image
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
