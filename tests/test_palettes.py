@@ -1,5 +1,4 @@
 import pikepdf
-import pytest
 
 from pdfaccess.palettes import restore_palettes
 

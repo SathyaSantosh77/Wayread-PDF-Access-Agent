@@ -8,7 +8,6 @@ from reportlab.pdfgen import canvas
 from pdfaccess.chart_model import BadModelAnswer, ModelUnavailable
 from pdfaccess.describe import describe
 from pdfaccess.nodes import describe_charts as node
-from pdfaccess.nodes.placeholders import placeholder_figures
 from pdfaccess.pdf_images import find_images
 
 PLACEHOLDER = "Image on page {}. No description available yet."

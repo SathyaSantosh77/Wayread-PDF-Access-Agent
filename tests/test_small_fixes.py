@@ -5,7 +5,11 @@ import os
 import pikepdf
 
 from pdfaccess.fixers.control_codes import map_control_codes_to_space
-from pdfaccess.fixers.small_fixes import add_identity_cid_to_gid_map, name_unnamed_layer_configs, remove_bad_charsets
+from pdfaccess.fixers.small_fixes import (
+    add_identity_cid_to_gid_map,
+    name_unnamed_layer_configs,
+    remove_bad_charsets,
+)
 from pdfaccess.nodes.metadata import _wrap_xmp
 
 FONT_DIR = os.path.join(os.path.dirname(__import__("pdfaccess").__file__), "fonts")
@@ -118,7 +122,6 @@ def test_xmp_without_wrapper_gets_one(tmp_path):
 
 
 def test_xmp_description_with_two_about_attributes_is_repaired(tmp_path):
-    path = str(tmp_path / "a.pdf")
     pdf = pikepdf.new()
     pdf.add_blank_page()
     packet = (b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'

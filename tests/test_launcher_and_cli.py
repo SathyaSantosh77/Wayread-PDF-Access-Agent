@@ -1,6 +1,4 @@
-import os
 
-import pytest
 
 from pdfaccess import cli, launcher
 
@@ -16,7 +14,7 @@ class FakeWinreg:
 
     def CreateKey(self, root, path):
         self.keys.setdefault((root, path), {})
-        registry, key_path = self, (root, path)
+        key_path = (root, path)
 
         class Key:
             def __enter__(self):
@@ -199,7 +197,6 @@ def test_summary_says_not_checked_when_nothing_is_known_to_be_wrong(monkeypatch)
 
 
 def test_progress_is_reported_after_each_step_and_the_result_is_the_same(tmp_path):
-    from pdfaccess import graph as graph_module
     seen = []
 
     class FakeGraph:
