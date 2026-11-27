@@ -19,7 +19,7 @@ jobs:
           rm -rf out/src/pdfaccess/assets
       - name: Push to the Space
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_WAYREAD }}
         run: |
           git lfs install
           git clone "https://Sathya77:${HF_TOKEN}@huggingface.co/spaces/Sathya77/PDF-Access-Agent" hf
