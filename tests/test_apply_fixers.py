@@ -73,6 +73,6 @@ def test_a_fixer_that_breaks_the_file_is_undone(tmp_path, monkeypatch):
 def test_graph_sends_repairs_through_the_fixers_first():
     graph = build_graph().get_graph()
     edges = {(e.source, e.target) for e in graph.edges}
-    assert ("validate", "apply_fixers") in edges
-    assert ("apply_fixers", "metadata") in edges
-    assert ("validate", "metadata") not in edges
+    assert ("solve", "apply_fixers") in edges      # solve = metadata, placeholders, validate
+    assert ("apply_fixers", "solve") in edges
+    assert ("solve", "solve") not in edges         # a repair always goes through the fixers first
