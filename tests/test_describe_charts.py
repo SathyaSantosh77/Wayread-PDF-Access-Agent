@@ -175,7 +175,7 @@ def test_the_node_is_part_of_the_graph_after_validation():
     assert "describe_charts" in names
     edges = {(e.source, e.target) for e in graph.edges}
     assert ("describe_charts", "report") in edges
-    assert ("validate", "describe_charts") in edges
+    assert ("solve", "describe_charts") in edges   # solve ends with validate
 
 
 def test_a_picture_of_a_table_is_described_from_the_grid_reader_not_the_models_guess(tmp_path, ask, monkeypatch):

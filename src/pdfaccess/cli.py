@@ -25,13 +25,12 @@ STEP_TEXT = {
     "inspect": "Looked through the PDF",
     "ocr": "Read the scanned pages",
     "tag": "Added headings, tables and reading order",
-    "metadata": "Set the language, title and reading settings",
-    "placeholders": "Checked the picture descriptions",
-    "validate": "Checked the file against the PDF/UA standard",
+    "solve": "Set the document settings, checked the pictures and checked the file against PDF/UA",
+    "apply_fixers": "Repaired problems the check found",
     "describe_charts": "Described the charts",
     "report": "Wrote the report",
 }
-STEP_COUNT = 7        # a normal run has about this many steps (the scan step and repeats vary)
+STEP_COUNT = 5       # a normal run has about this many steps (the scan step and repeats vary)
 
 
 def run(path, out_dir=None, lang=None, max_attempts=3, describe=True, model=None, ollama_host=None, progress=None):
