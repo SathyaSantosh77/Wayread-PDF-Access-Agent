@@ -1,11 +1,14 @@
 """The web page for the Wayread demo (Hugging Face Space). Wayread is the public name of the pdfaccess package.
 
-It is a thin wrapper: the upload goes into the same cli.run() that the desktop window and the command line use.
-No new repair logic lives here. This page adds two things the desktop app does not need:
+It is a thin wrapper: the upload goes through the same LangGraph agent that the desktop window and the command line
+use (pdfaccess.graph.build_graph). No repair logic lives here. This page adds:
   1. limits on file size and page count, because a free shared computer is small;
-  2. deleting the files soon after the run.
+  2. deleting the files soon after the run;
+  3. a live log that shows, step by step, what each node of the agent found in THIS file;
+  4. a picture of the agent's graph and what each node does.
 Chart descriptions are switched off here: they need a vision model (Ollama), and the free machine has no GPU.
 """
+import html
 import os
 import shutil
 import tempfile
@@ -15,67 +18,185 @@ import gradio as gr
 from pypdf import PdfReader
 
 from pdfaccess import cli
+from pdfaccess.graph import build_graph
 
 MAX_MB = 25
 MAX_PAGES = 50
 KEEP_SECONDS = 600            # uploads and results are deleted this long after the run
+RUNS = os.path.join(tempfile.gettempdir(), "pdfaccess_runs")
 
-HERO = """
-<div class="pa-hero">
-  <p class="pa-eyebrow">Free PDF accessibility agent</p>
+# ---------------------------------------------------------------- what each node is, in plain words
+
+NODES = {
+    "inspect": ("Inspect", "Looks at the file before touching it",
+                "Copies the PDF to a work folder (the original is never changed), refuses password-protected files, "
+                "and finds the scanned pages, the pictures and the charts that are drawn with lines.",
+                "Every later step depends on knowing what is in the file.", "pypdf, pdfplumber"),
+    "ocr": ("Read scans (OCR)", "Only when some pages are pictures of text",
+            "Turns pictures of text into real, selectable text.",
+            "A screen reader cannot read a photo of words.", "OCRmyPDF, Tesseract"),
+    "tag": ("Tag", "Builds the structure a screen reader navigates by",
+            "Adds headings, paragraphs, lists, tables and the reading order, as a new tag tree.",
+            "Screen-reader users jump by heading, list and table; without tags a PDF is one wall of text.",
+            "opendataloader-pdf (Java)"),
+    "solve": ("Solve", "Settings, pictures and the standard check, in one step",
+              "1. Sets the language, the title and the reading settings.  "
+              "2. Gives every picture without a useful description an honest placeholder.  "
+              "3. Checks the file against the PDF/UA accessibility standard.",
+              "The settings alone fix most failing files; the check is an outside judge, not the agent's own opinion.",
+              "veraPDF (PDF/UA-1)"),
+    "apply_fixers": ("Repair", "Runs only when the check found something it can fix",
+                     "For each failing rule that has a fixer (fonts, character maps, small structure errors), "
+                     "repairs a backed-up copy, then goes back to Solve to check again. At most 3 rounds, and it stops "
+                     "as soon as nothing improves.",
+                     "Some fixes depend on each other; the loop repairs them without ever running forever.",
+                     "pikepdf, fontTools"),
+    "describe_charts": ("Describe charts", "Desktop app only (needs a local AI model)",
+                        "A local vision model reads only the chart type and its numbers; Wayread's own code writes the "
+                        "sentence. If anything is unclear, the honest placeholder stays.",
+                        "Real chart descriptions, without the AI inventing words.", "Ollama, qwen2.5vl (off in this demo)"),
+    "report": ("Report", "Saves the copy and says what happened",
+               "Saves the repaired copy and a plain-language report: what was fixed, and what still needs a person.",
+               "No silent failures.", ""),
+}
+ORDER = ["inspect", "ocr", "tag", "solve", "apply_fixers", "describe_charts", "report"]
+
+# ---------------------------------------------------------------- the agent graph as a picture
+
+_BOX = {"inspect": (20, 20), "ocr": (20, 92), "tag": (20, 164), "solve": (20, 236), "apply_fixers": (230, 236),
+        "describe_charts": (20, 308), "report": (20, 380)}
+_W, _H = 180, 44
+
+
+def graph_svg(active=None, done=()):
+    """The agent graph. `active` is the node running now, `done` the nodes that have finished."""
+    def box(name):
+        x, y = _BOX[name]
+        state = "active" if name == active else ("done" if name in done else "idle")
+        label = NODES[name][0]
+        return (f'<g class="wr-node wr-{state}"><rect x="{x}" y="{y}" width="{_W}" height="{_H}" rx="10"/>'
+                f'<text x="{x + _W / 2}" y="{y + _H / 2 + 5}" text-anchor="middle">{html.escape(label)}</text></g>')
+
+    def arrow(x1, y1, x2, y2, label=""):
+        text = f'<text class="wr-edge-label" x="{(x1 + x2) / 2 + 6}" y="{(y1 + y2) / 2 - 4}">{label}</text>' if label else ""
+        return f'<line class="wr-edge" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" marker-end="url(#wr-arrow)"/>{text}'
+
+    cx = 20 + _W / 2
+    parts = [
+        arrow(cx, 64, cx, 92, "scanned pages"),
+        '<path class="wr-edge" d="M 200 42 H 214 V 186 H 200" marker-end="url(#wr-arrow)" fill="none"/>',
+        '<text class="wr-edge-label" x="220" y="118">no scans</text>',
+        arrow(cx, 136, cx, 164),
+        arrow(cx, 208, cx, 236),
+        arrow(200, 250, 230, 250, ""),
+        '<path class="wr-edge" d="M 320 280 V 296 H 140 V 280" marker-end="url(#wr-arrow)" fill="none"/>',
+        '<text class="wr-edge-label" x="214" y="214">repair (up to 3 rounds)</text>',
+        '<text class="wr-edge-label" x="232" y="312">check again</text>',
+        arrow(60, 280, 60, 308, ""),
+        '<text class="wr-edge-label" x="66" y="300">done</text>',
+        arrow(cx, 352, cx, 380),
+    ]
+    parts += [box(name) for name in ORDER]
+    summary = ("The agent's steps: Inspect, then Read scans when there are scanned pages, then Tag, then Solve. "
+               "If the check finds something it can fix, Repair runs and Solve checks again, up to three rounds. "
+               "Then Describe charts (desktop app only) and Report.")
+    return f"""
+<figure class="wr-graph">
+  <svg viewBox="0 0 430 440" role="img" aria-label="{html.escape(summary)}">
+    <defs><marker id="wr-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" class="wr-arrowhead"/></marker></defs>
+    {''.join(parts)}
+  </svg>
+</figure>"""
+
+
+def node_cards():
+    """One card per node: what it does, why, and which tool. <details> works with every screen reader and keyboard."""
+    cards = []
+    for name in ORDER:
+        title, short, does, why, tools = NODES[name]
+        tool_line = f"<p><strong>Tools:</strong> {html.escape(tools)}</p>" if tools else ""
+        cards.append(f"""
+<details class="wr-card"><summary><span class="wr-card-title">{html.escape(title)}</span>
+  <span class="wr-card-short">{html.escape(short)}</span></summary>
+  <p><strong>What it does:</strong> {html.escape(does)}</p>
+  <p><strong>Why:</strong> {html.escape(why)}</p>{tool_line}
+</details>""")
+    return "".join(cards)
+
+
+INTRO = f"""
+<header class="wr-intro">
   <h1>Wayread</h1>
-  <p class="pa-tagline">Make any PDF readable with a screen reader.</p>
-  <p class="pa-what">Wayread is an agent that checks its own work. Upload a PDF and it adds headings, reading order, tables,
-  language and title, and reads scanned pages. It then checks the result against the PDF/UA standard, repairs what it can,
-  and tries again. You get the repaired copy and a plain-language report of what was fixed and what still needs a person.</p>
-  <ul class="pa-chips" aria-label="What it fixes">
-    <li>Headings and reading order</li><li>Tables</li><li>Scanned pages</li><li>Language and title</li><li>PDF/UA check</li>
-  </ul>
-</div>
+  <p class="wr-lead">Course PDFs often sound like a wall of text to a screen reader: no headings to jump between,
+  tables read as jumbled words, charts announced as "image" and scanned pages not read at all.</p>
+  <p>Wayread repairs the PDF so a blind or low-vision reader can move through it, checks the result against the
+  PDF/UA accessibility standard, and tells you plainly what still needs a person.</p>
+  <p class="wr-limits">Up to {MAX_MB} MB and {MAX_PAGES} pages. Files are deleted after about 10 minutes.
+  Your original file is never changed.</p>
+</header>
 """
 
-STEPS = """
-<ol class="pa-steps" aria-label="How it works">
-  <li><span class="pa-num" aria-hidden="true">1</span><strong>Choose a PDF</strong><span>Up to %d MB and %d pages.</span></li>
-  <li><span class="pa-num" aria-hidden="true">2</span><strong>Make it accessible</strong><span>It takes from a few seconds to a few minutes.</span></li>
-  <li><span class="pa-num" aria-hidden="true">3</span><strong>Download the result</strong><span>The repaired PDF and a plain-language report.</span></li>
-</ol>
-""" % (MAX_MB, MAX_PAGES)
+HOW = """
+<section class="wr-how" aria-labelledby="wr-how-title">
+  <h2 id="wr-how-title">How the agent works</h2>
+  <p>Wayread is a <strong>LangGraph</strong> agent: a set of steps (nodes) that share one record of the file and
+  decide where to go next. Only the chart step uses AI; every other step is ordinary code you can test.</p>
+</section>
+"""
+
+LIMITS = """
+<section class="wr-honest" aria-labelledby="wr-honest-title">
+  <h2 id="wr-honest-title">Honest limits</h2>
+  <ul>
+    <li>Charts get an honest placeholder in this demo. The free desktop app describes them from their numbers,
+    with a local AI model.</li>
+    <li>Some problems need a person: for example fonts that cannot be repaired, and pictures that need a
+    human description. The report lists them.</li>
+    <li>PDFs that are already well tagged may lose some of their author's work in this version (image descriptions,
+    some tables). Keeping the author's tags is the next improvement.</li>
+  </ul>
+</section>
+"""
 
 THEME = gr.themes.Base(primary_hue="indigo", secondary_hue="violet", neutral_hue="slate", radius_size="lg",
                        font=[gr.themes.GoogleFont("Inter"), "system-ui", "sans-serif"])
 
 CSS = """
-.gradio-container { max-width: 880px !important; margin: 0 auto !important; }
-.pa-hero { text-align: center; padding: 2.5rem 1rem 1.5rem; }
-.pa-eyebrow { display: inline-block; margin: 0 0 .75rem; padding: .25rem .8rem; border-radius: 999px; font-size: .8rem;
-  font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--primary-700);
-  background: color-mix(in srgb, var(--primary-500) 14%, transparent); }
-.dark .pa-eyebrow { color: var(--primary-200); }
-.pa-hero h1 { margin: 0; font-size: clamp(2.4rem, 7vw, 3.6rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.05;
+.gradio-container { max-width: 1240px !important; margin: 0 auto !important; }
+.wr-intro { padding: 1.5rem 0 .5rem; }
+.wr-intro h1 { margin: 0 0 .5rem; font-size: clamp(2.2rem, 5vw, 3rem); font-weight: 800; letter-spacing: -.03em;
   color: var(--primary-600); }
-.dark .pa-hero h1 { color: var(--primary-300); }
-.pa-tagline { margin: .6rem 0 0; font-size: clamp(1.1rem, 3vw, 1.4rem); font-weight: 600; color: var(--body-text-color); }
-.pa-what { max-width: 40rem; margin: 1rem auto 0; line-height: 1.6; color: var(--neutral-700); }
-.dark .pa-what, .dark .pa-steps span:last-child { color: var(--neutral-300); }
-.pa-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; list-style: none; margin: 1.25rem 0 0; padding: 0; }
-.pa-chips li { padding: .35rem .85rem; border-radius: 999px; font-size: .88rem; font-weight: 500;
-  color: var(--body-text-color); background: var(--background-fill-secondary); border: 1px solid var(--border-color-primary); }
-.pa-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .85rem; list-style: none; margin: .5rem 0 1rem; padding: 0; }
-.pa-steps li { display: flex; flex-direction: column; gap: .3rem; padding: 1rem; border-radius: 14px;
-  background: var(--background-fill-secondary); border: 1px solid var(--border-color-primary); }
-.pa-steps strong { color: var(--body-text-color); }
-.pa-steps span:last-child { font-size: .9rem; color: var(--neutral-700); }
-.pa-num { display: inline-flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; border-radius: 50%;
-  font-weight: 700; color: #fff; background: linear-gradient(135deg, var(--primary-500), var(--secondary-500)); }
-.pa-drop { border-radius: 16px !important; }
-.pa-go { min-height: 3.4rem; font-size: 1.1rem !important; font-weight: 700 !important; border: 0 !important;
-  background: linear-gradient(135deg, var(--primary-600), var(--secondary-600)) !important; color: #fff !important;
-  box-shadow: 0 8px 22px -10px var(--primary-600); transition: transform .15s ease, box-shadow .15s ease; }
-.pa-go:hover { transform: translateY(-1px); box-shadow: 0 12px 26px -10px var(--primary-600); }
-.pa-go:focus-visible, .pa-drop:focus-within { outline: 3px solid var(--primary-400); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .pa-go { transition: none; } .pa-go:hover { transform: none; } }
+.dark .wr-intro h1 { color: var(--primary-300); }
+.wr-intro p, .wr-how p, .wr-honest li, .wr-card p { line-height: 1.6; color: var(--body-text-color); }
+.wr-lead { font-size: 1.1rem; }
+.wr-limits { font-size: .92rem; color: var(--body-text-color-subdued) !important; }
+.wr-how h2, .wr-honest h2, .wr-side h2 { font-size: 1.25rem; margin: 1rem 0 .5rem; color: var(--body-text-color); }
+.wr-graph { margin: .5rem 0 1rem; }
+.wr-graph svg { width: 100%; max-width: 430px; height: auto; display: block; }
+.wr-node rect { fill: var(--background-fill-secondary); stroke: var(--border-color-primary); stroke-width: 1.5; }
+.wr-node text { fill: var(--body-text-color); font: 600 14px Inter, system-ui, sans-serif; }
+.wr-done rect { fill: color-mix(in srgb, #16a34a 18%, var(--background-fill-secondary)); stroke: #16a34a; }
+.wr-active rect { fill: var(--primary-600); stroke: var(--primary-600); }
+.wr-active text { fill: #fff; }
+.wr-edge { stroke: var(--body-text-color-subdued); stroke-width: 1.5; }
+.wr-arrowhead { fill: var(--body-text-color-subdued); }
+.wr-edge-label { fill: var(--body-text-color-subdued); font: 12px Inter, system-ui, sans-serif; }
+.wr-card { border: 1px solid var(--border-color-primary); border-radius: 12px; padding: .6rem .9rem; margin: .45rem 0;
+  background: var(--background-fill-secondary); }
+.wr-card summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+.wr-card-title { font-weight: 700; color: var(--body-text-color); }
+.wr-card-short { font-size: .9rem; color: var(--body-text-color-subdued); }
+.wr-card summary:focus-visible { outline: 3px solid var(--primary-400); outline-offset: 3px; border-radius: 6px; }
+.wr-go { min-height: 3.2rem; font-size: 1.1rem !important; font-weight: 700 !important; }
+.wr-go:focus-visible, .wr-drop:focus-within { outline: 3px solid var(--primary-400); outline-offset: 3px; }
+.wr-log ol { padding-left: 1.2rem; }
+.wr-log li { margin: .35rem 0; line-height: 1.5; color: var(--body-text-color); }
+.wr-log .wr-step { font-weight: 700; }
+.wr-result { font-size: 1.05rem; font-weight: 600; color: var(--body-text-color); }
 """
+
+# ---------------------------------------------------------------- the run
 
 
 def _clean_old(root):
@@ -100,51 +221,102 @@ def check_size(path):
     return ""
 
 
-RUNS = os.path.join(tempfile.gettempdir(), "pdfaccess_runs")
+def _findings(name, update):
+    """What this node found, from the update it returned. Only real values from the run, nothing invented."""
+    found = []
+    if name == "inspect":
+        found.append(f"{len(update.get('images', []))} picture(s) found")      # pages and scans are in its notes
+    elif name == "solve" and "validated" in update:
+        verdict = {True: "passes PDF/UA", False: "does not pass PDF/UA yet", None: "the PDF/UA check could not run"}
+        found.append(verdict.get(update["validated"], "checked"))
+    elif name == "describe_charts" and not update:
+        found.append("switched off in this demo (it needs a local AI model; the desktop app has it)")
+    elif name == "report":
+        found.append("saved the repaired PDF and the report")
+    return found
 
 
-def fix(upload, progress=gr.Progress()):
-    """Repair one upload. Return (status sentences, report text, repaired file, report file)."""
+def _log_html(entries):
+    if not entries:
+        return '<div class="wr-log"><p>Steps will appear here while the agent works.</p></div>'
+    items = []
+    for name, found, notes in entries:
+        text = "; ".join(found + notes)
+        items.append(f'<li><span class="wr-step">{html.escape(NODES.get(name, (name,))[0])}</span>'
+                     f'{": " + html.escape(text) if text else ""}</li>')
+    return f'<div class="wr-log" aria-live="polite"><h2>What the agent did with your file</h2><ol>{"".join(items)}</ol></div>'
+
+
+def _hidden():
+    return gr.update(value=None, visible=False)
+
+
+def fix(upload):
+    """Repair one upload, showing each node as it finishes. Yields (graph, log, result, pdf button, report button)."""
     if not upload:
-        return "Please choose a PDF first.", "", None, None
+        yield graph_svg(), _log_html([]), "Please choose a PDF first.", _hidden(), _hidden()
+        return
     os.makedirs(RUNS, exist_ok=True)
     _clean_old(RUNS)
     problem = check_size(upload)
     if problem:
-        return problem, "", None, None
+        yield graph_svg(), _log_html([]), problem, _hidden(), _hidden()
+        return
     folder = tempfile.mkdtemp(dir=RUNS)
     name = os.path.basename(upload)
     source = os.path.join(folder, name if name.lower().endswith(".pdf") else name + ".pdf")
     shutil.copyfile(upload, source)
+    out_dir = os.path.join(folder, "out")
+    work = os.path.join(folder, "work")
+    os.makedirs(work, exist_ok=True)
+    # the same start record that cli.run uses
+    start = {"input_path": source, "out_dir": out_dir, "work_dir": work, "lang": None, "max_attempts": 3,
+             "describe": False, "notes": []}
+    entries, done, final = [], [], start
+    yield graph_svg(active="inspect"), _log_html(entries), "Working…", _hidden(), _hidden()
     try:
-        state = cli.run(source, out_dir=os.path.join(folder, "out"), describe=False,
-                        progress=lambda step, text: progress((min(step, cli.STEP_COUNT), cli.STEP_COUNT), desc=text))
+        for mode, chunk in build_graph().stream(start, stream_mode=["updates", "values"]):
+            if mode == "values":
+                final = chunk
+                continue
+            for node, update in chunk.items():
+                update = update or {}
+                entries.append((node, _findings(node, update), list(update.get("notes", []))))
+                done.append(node)
+                yield graph_svg(active=None, done=done), _log_html(entries), "Working…", _hidden(), _hidden()
     except Exception as error:                    # never fail silently: say what happened, in plain words
-        return f"Something went wrong, and no repaired file was made. {error}", "", None, None
-    lines, _ = cli.summarize(state)
-    lines = [line.replace(state["output_pdf"], os.path.basename(state["output_pdf"]))
-                 .replace(state["output_report"], os.path.basename(state["output_report"])) for line in lines]
-    with open(state["output_report"], encoding="utf-8") as handle:
-        report = handle.read()
-    return " ".join(lines), report, state["output_pdf"], state["output_report"]
+        yield (graph_svg(done=done), _log_html(entries),
+               f"Something went wrong, and no repaired file was made. {error}", _hidden(), _hidden())
+        return
+    lines, _ = cli.summarize(final)
+    lines = [line.replace(final["output_pdf"], os.path.basename(final["output_pdf"]))
+                 .replace(final["output_report"], os.path.basename(final["output_report"])) for line in lines]
+    yield (graph_svg(done=done), _log_html(entries), " ".join(lines),
+           gr.update(value=final["output_pdf"], visible=True), gr.update(value=final["output_report"], visible=True))
 
 
 def build():
     with gr.Blocks(title="Wayread: make a PDF readable with a screen reader", delete_cache=(600, 600)) as page:
-        gr.HTML(HERO)
-        gr.HTML(STEPS)
-        upload = gr.File(label="Choose a PDF", file_types=[".pdf"], type="filepath", elem_classes="pa-drop")
-        go = gr.Button("Make it accessible", variant="primary", elem_classes="pa-go")
-        status = gr.Textbox(label="Result", lines=3, interactive=False)
-        with gr.Row():
-            pdf_out = gr.File(label="Repaired PDF (download)", height=130)
-            report_out = gr.File(label="Report (download)", height=130)
-        with gr.Accordion("Read the report here", open=False):
-            report_text = gr.Textbox(show_label=False, lines=14, interactive=False)
-        go.click(fix, inputs=upload, outputs=[status, report_text, pdf_out, report_out], api_name="fix")
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=5, min_width=320):
+                gr.HTML(INTRO)
+                upload = gr.File(label="Choose a PDF", file_types=[".pdf"], type="filepath", elem_classes="wr-drop")
+                go = gr.Button("Make it accessible", variant="primary", elem_classes="wr-go")
+                result = gr.Markdown(elem_classes="wr-result")
+                with gr.Row():
+                    pdf_button = gr.DownloadButton("Download the repaired PDF", visible=False)
+                    report_button = gr.DownloadButton("Download the report", visible=False, variant="secondary")
+                log = gr.HTML(_log_html([]))
+                gr.HTML(LIMITS)
+            with gr.Column(scale=6, min_width=320, elem_classes="wr-side"):
+                gr.HTML(HOW)
+                graph = gr.HTML(graph_svg())
+                gr.HTML('<h2>What each step does</h2>' + node_cards())
+        go.click(fix, inputs=upload, outputs=[graph, log, result, pdf_button, report_button], api_name="fix")
     page.queue(default_concurrency_limit=2, max_size=8)
     return page
 
 
 if __name__ == "__main__":
-    build().launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", "7860")), theme=THEME, css=CSS, footer_links=["gradio"])
+    build().launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", "7860")), theme=THEME, css=CSS,
+                   footer_links=["gradio"])
