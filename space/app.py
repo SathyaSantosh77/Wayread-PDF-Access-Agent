@@ -128,12 +128,12 @@ def node_cards():
 INTRO = f"""
 <header class="wr-intro">
   <h1>Wayread</h1>
-  <p class="wr-lead">Course PDFs often sound like a wall of text to a screen reader: no headings to jump between,
-  tables read as jumbled words, charts announced as "image" and scanned pages not read at all.</p>
-  <p>Wayread repairs the PDF so a blind or low-vision reader can move through it, checks the result against the
-  PDF/UA accessibility standard, and tells you plainly what still needs a person.</p>
+  <p class="wr-lead">Wayread makes PDFs accessible. It adds the structure that screen readers and other assistive
+  tools rely on (headings, reading order, tables, language, title, readable scans), checks the result against the
+  PDF/UA standard, repairs what fails, and reports plainly what still needs a person.</p>
   <p class="wr-limits">Up to {MAX_MB} MB and {MAX_PAGES} pages. Files are deleted after about 10 minutes.
   Your original file is never changed.</p>
+  <p><a class="wr-link" href="how-it-works">How the agent works →</a></p>
 </header>
 """
 
@@ -156,6 +156,29 @@ LIMITS = """
     <li>PDFs that are already well tagged may lose some of their author's work in this version (image descriptions,
     some tables). Keeping the author's tags is the next improvement.</li>
   </ul>
+</section>
+"""
+
+FLOW = """
+<section class="wr-flow" aria-labelledby="wr-flow-title">
+  <h2 id="wr-flow-title">How data flows between the steps</h2>
+  <p>All steps share one record of the run (the agent's state). Each step reads what it needs and hands back only
+  what it changed; LangGraph merges that into the record and picks the next step.</p>
+  <table>
+    <thead><tr><th scope="col">Step</th><th scope="col">Reads</th><th scope="col">Writes</th></tr></thead>
+    <tbody>
+      <tr><td>Inspect</td><td>the uploaded file</td><td>working copy, page count, scanned pages, pictures, drawn charts</td></tr>
+      <tr><td>Read scans</td><td>scanned pages</td><td>a copy with real text, pages that were read</td></tr>
+      <tr><td>Tag</td><td>working copy</td><td>a new copy with the tag tree</td></tr>
+      <tr><td>Solve</td><td>working copy, rules to fix</td><td>language and title notes, placeholders left, PDF/UA result,
+        failing rules and which of them can be fixed, attempt count</td></tr>
+      <tr><td>Repair</td><td>failing rules that have a fixer</td><td>a repaired copy (backed up first), what was fixed</td></tr>
+      <tr><td>Describe charts</td><td>pictures, the AI model setting</td><td>chart descriptions, pictures still with a placeholder</td></tr>
+      <tr><td>Report</td><td>the whole record</td><td>the repaired PDF and the report, next to the original</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Decisions:</strong> after Inspect, scanned pages go to Read scans first. After Solve, the agent repairs
+  only while something fixable is left, at most 3 rounds, and stops early if a round fixes nothing new.</p>
 </section>
 """
 
@@ -194,6 +217,12 @@ CSS = """
 .wr-log li { margin: .35rem 0; line-height: 1.5; color: var(--body-text-color); }
 .wr-log .wr-step { font-weight: 700; }
 .wr-result { font-size: 1.05rem; font-weight: 600; color: var(--body-text-color); }
+.wr-link { font-weight: 600; color: var(--primary-600); text-decoration: underline; }
+.dark .wr-link { color: var(--primary-300); }
+.wr-flow table { width: 100%; border-collapse: collapse; margin: .5rem 0 1rem; }
+.wr-flow th, .wr-flow td { text-align: left; vertical-align: top; padding: .45rem .6rem;
+  border-bottom: 1px solid var(--border-color-primary); color: var(--body-text-color); line-height: 1.5; }
+.wr-flow p { line-height: 1.6; color: var(--body-text-color); }
 """
 
 # ---------------------------------------------------------------- the run
@@ -296,7 +325,8 @@ def fix(upload):
 
 
 def build():
-    with gr.Blocks(title="Wayread: make a PDF readable with a screen reader", delete_cache=(600, 600)) as page:
+    """Two pages: the tool ("Try it", at /) and "How it works" (at /how-it-works). Gradio adds a nav bar for both."""
+    with gr.Blocks(title="Wayread: make PDFs accessible", delete_cache=(600, 600)) as page:
         with gr.Row(equal_height=False):
             with gr.Column(scale=5, min_width=320):
                 gr.HTML(INTRO)
@@ -306,13 +336,19 @@ def build():
                 with gr.Row():
                     pdf_button = gr.DownloadButton("Download the repaired PDF", visible=False)
                     report_button = gr.DownloadButton("Download the report", visible=False, variant="secondary")
-                log = gr.HTML(_log_html([]))
                 gr.HTML(LIMITS)
             with gr.Column(scale=6, min_width=320, elem_classes="wr-side"):
-                gr.HTML(HOW)
-                graph = gr.HTML(graph_svg())
-                gr.HTML('<h2>What each step does</h2>' + node_cards())
+                graph = gr.HTML(graph_svg())        # lights up step by step during a run
+                log = gr.HTML(_log_html([]))
         go.click(fix, inputs=upload, outputs=[graph, log, result, pdf_button, report_button], api_name="fix")
+    with page.route("How it works", "/how-it-works"):
+        gr.HTML(HOW)
+        with gr.Row(equal_height=False):
+            with gr.Column(scale=5, min_width=320):
+                gr.HTML(graph_svg())
+            with gr.Column(scale=6, min_width=320):
+                gr.HTML('<h2>What each step does</h2>' + node_cards())
+        gr.HTML(FLOW)
     page.queue(default_concurrency_limit=2, max_size=8)
     return page
 
