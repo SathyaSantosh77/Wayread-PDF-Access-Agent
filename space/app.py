@@ -128,7 +128,9 @@ def node_cards():
 INTRO = f"""
 <header class="wr-intro">
   <h1>Wayread</h1>
-  <p class="wr-lead">Wayread repairs PDFs so screen readers, text-to-speech and other assistive tools can read them.
+  <p class="wr-lead">Wayread is an agent for accessible PDFs. It looks at each file, decides what that file needs,
+  and does the work on its own: no settings, no manual steps.</p>
+  <p class="wr-lead2">It repairs PDFs so screen readers, text-to-speech and other assistive tools can read them.
   The fix is saved in the file, so it works for every reader, on every device.</p>
   <h2 class="wr-sub">What it does, and why it matters</h2>
   <ul class="wr-points">
@@ -189,6 +191,7 @@ CSS = """
 .dark .wr-intro h1 { color: var(--primary-300); }
 .wr-intro p, .wr-how p, .wr-honest li, .wr-card p { line-height: 1.6; color: var(--body-text-color); }
 .wr-lead { font-size: 1.1rem; }
+.wr-lead2 { font-size: 1rem; }
 .wr-limits { margin-top: 1rem !important; font-size: .92rem; color: var(--body-text-color-subdued) !important; }
 .wr-how h2, .wr-honest h2, .wr-side h2 { font-size: 1.25rem; margin: 1rem 0 .5rem; color: var(--body-text-color); }
 .wr-graph { margin: .5rem 0 1rem; }
