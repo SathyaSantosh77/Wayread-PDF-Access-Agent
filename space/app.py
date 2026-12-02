@@ -128,11 +128,20 @@ def node_cards():
 INTRO = f"""
 <header class="wr-intro">
   <h1>Wayread</h1>
-  <p class="wr-lead">Wayread makes PDFs accessible. It adds the structure that screen readers and other assistive
-  tools rely on (headings, reading order, tables, language, title, readable scans), checks the result against the
-  PDF/UA standard, repairs what fails, and reports plainly what still needs a person.</p>
-  <p class="wr-limits">Up to {MAX_MB} MB and {MAX_PAGES} pages. Files are deleted after about 10 minutes.
-  Your original file is never changed.</p>
+  <p class="wr-lead">Wayread repairs PDFs so screen readers, text-to-speech and other assistive tools can read them.
+  The fix is saved in the file, so it works for every reader, on every device.</p>
+  <h2 class="wr-sub">What it does, and why it matters</h2>
+  <ul class="wr-points">
+    <li><strong>Adds structure</strong>: headings, reading order, lists, tables, language and title.
+    <span>Assistive tools navigate by this structure. Without it, text can only be read straight through, often in the wrong order.</span></li>
+    <li><strong>Reads scanned pages.</strong>
+    <span>A scan is only a picture. Until its words become real text, nothing can read, search or copy them.</span></li>
+    <li><strong>Turns pictures of tables into real tables.</strong>
+    <span>A real table can be read cell by cell with its headers; a picture of one cannot.</span></li>
+    <li><strong>Describes charts from their numbers</strong> (desktop app).
+    <span>A chart's message is its data. Reading out the values gives everyone the same facts, with nothing invented.</span></li>
+  </ul>
+  <p class="wr-limits">Up to {MAX_MB} MB and {MAX_PAGES} pages.</p>
   <p><a class="wr-link" href="how-it-works">How the agent works →</a></p>
 </header>
 """
@@ -145,19 +154,6 @@ HOW = """
 </section>
 """
 
-LIMITS = """
-<section class="wr-honest" aria-labelledby="wr-honest-title">
-  <h2 id="wr-honest-title">Honest limits</h2>
-  <ul>
-    <li>Charts get an honest placeholder in this demo. The free desktop app describes them from their numbers,
-    with a local AI model.</li>
-    <li>Some problems need a person: for example fonts that cannot be repaired, and pictures that need a
-    human description. The report lists them.</li>
-    <li>PDFs that are already well tagged may lose some of their author's work in this version (image descriptions,
-    some tables). Keeping the author's tags is the next improvement.</li>
-  </ul>
-</section>
-"""
 
 FLOW = """
 <section class="wr-flow" aria-labelledby="wr-flow-title">
@@ -193,7 +189,7 @@ CSS = """
 .dark .wr-intro h1 { color: var(--primary-300); }
 .wr-intro p, .wr-how p, .wr-honest li, .wr-card p { line-height: 1.6; color: var(--body-text-color); }
 .wr-lead { font-size: 1.1rem; }
-.wr-limits { font-size: .92rem; color: var(--body-text-color-subdued) !important; }
+.wr-limits { margin-top: 1rem !important; font-size: .92rem; color: var(--body-text-color-subdued) !important; }
 .wr-how h2, .wr-honest h2, .wr-side h2 { font-size: 1.25rem; margin: 1rem 0 .5rem; color: var(--body-text-color); }
 .wr-graph { margin: .5rem 0 1rem; }
 .wr-graph svg { width: 100%; max-width: 430px; height: auto; display: block; }
@@ -216,6 +212,10 @@ CSS = """
 .wr-log ol { padding-left: 1.2rem; }
 .wr-log li { margin: .35rem 0; line-height: 1.5; color: var(--body-text-color); }
 .wr-log .wr-step { font-weight: 700; }
+.wr-points { margin: .75rem 0 0; padding-left: 1.1rem; }
+.wr-points li { margin: .55rem 0; line-height: 1.55; color: var(--body-text-color); }
+.wr-points li span { display: block; font-size: .92rem; color: var(--body-text-color-subdued); }
+.wr-sub { font-size: 1.05rem; margin: 1.1rem 0 .2rem; color: var(--body-text-color); }
 .wr-result { font-size: 1.05rem; font-weight: 600; color: var(--body-text-color); }
 .wr-link { font-weight: 600; color: var(--primary-600); text-decoration: underline; }
 .dark .wr-link { color: var(--primary-300); }
@@ -281,15 +281,15 @@ def _hidden():
 
 
 def fix(upload):
-    """Repair one upload, showing each node as it finishes. Yields (graph, log, result, pdf button, report button)."""
+    """Repair one upload, showing each node as it finishes. Yields (log, result, pdf button, report button)."""
     if not upload:
-        yield graph_svg(), _log_html([]), "Please choose a PDF first.", _hidden(), _hidden()
+        yield _log_html([]), "Please choose a PDF first.", _hidden(), _hidden()
         return
     os.makedirs(RUNS, exist_ok=True)
     _clean_old(RUNS)
     problem = check_size(upload)
     if problem:
-        yield graph_svg(), _log_html([]), problem, _hidden(), _hidden()
+        yield _log_html([]), problem, _hidden(), _hidden()
         return
     folder = tempfile.mkdtemp(dir=RUNS)
     name = os.path.basename(upload)
@@ -301,8 +301,8 @@ def fix(upload):
     # the same start record that cli.run uses
     start = {"input_path": source, "out_dir": out_dir, "work_dir": work, "lang": None, "max_attempts": 3,
              "describe": False, "notes": []}
-    entries, done, final = [], [], start
-    yield graph_svg(active="inspect"), _log_html(entries), "Working…", _hidden(), _hidden()
+    entries, final = [], start
+    yield _log_html(entries), "Working…", _hidden(), _hidden()
     try:
         for mode, chunk in build_graph().stream(start, stream_mode=["updates", "values"]):
             if mode == "values":
@@ -311,16 +311,15 @@ def fix(upload):
             for node, update in chunk.items():
                 update = update or {}
                 entries.append((node, _findings(node, update), list(update.get("notes", []))))
-                done.append(node)
-                yield graph_svg(active=None, done=done), _log_html(entries), "Working…", _hidden(), _hidden()
+                yield _log_html(entries), "Working…", _hidden(), _hidden()
     except Exception as error:                    # never fail silently: say what happened, in plain words
-        yield (graph_svg(done=done), _log_html(entries),
+        yield (_log_html(entries),
                f"Something went wrong, and no repaired file was made. {error}", _hidden(), _hidden())
         return
     lines, _ = cli.summarize(final)
     lines = [line.replace(final["output_pdf"], os.path.basename(final["output_pdf"]))
                  .replace(final["output_report"], os.path.basename(final["output_report"])) for line in lines]
-    yield (graph_svg(done=done), _log_html(entries), " ".join(lines),
+    yield (_log_html(entries), " ".join(lines),
            gr.update(value=final["output_pdf"], visible=True), gr.update(value=final["output_report"], visible=True))
 
 
@@ -329,18 +328,16 @@ def build():
     with gr.Blocks(title="Wayread: make PDFs accessible", delete_cache=(600, 600)) as page:
         with gr.Row(equal_height=False):
             with gr.Column(scale=5, min_width=320):
-                gr.HTML(INTRO)
+                gr.HTML(INTRO)                      # what Wayread brings
+            with gr.Column(scale=6, min_width=320, elem_classes="wr-side"):
                 upload = gr.File(label="Choose a PDF", file_types=[".pdf"], type="filepath", elem_classes="wr-drop")
                 go = gr.Button("Make it accessible", variant="primary", elem_classes="wr-go")
                 result = gr.Markdown(elem_classes="wr-result")
                 with gr.Row():
                     pdf_button = gr.DownloadButton("Download the repaired PDF", visible=False)
                     report_button = gr.DownloadButton("Download the report", visible=False, variant="secondary")
-                gr.HTML(LIMITS)
-            with gr.Column(scale=6, min_width=320, elem_classes="wr-side"):
-                graph = gr.HTML(graph_svg())        # lights up step by step during a run
                 log = gr.HTML(_log_html([]))
-        go.click(fix, inputs=upload, outputs=[graph, log, result, pdf_button, report_button], api_name="fix")
+        go.click(fix, inputs=upload, outputs=[log, result, pdf_button, report_button], api_name="fix")
     with page.route("How it works", "/how-it-works"):
         gr.HTML(HOW)
         with gr.Row(equal_height=False):
