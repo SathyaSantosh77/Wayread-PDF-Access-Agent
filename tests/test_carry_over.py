@@ -45,7 +45,7 @@ def run(tmp_path, original_figures, new_figures, pages=1):
     original = make_pdf(tmp_path / "original.pdf", original_figures, pages)
     new = make_pdf(tmp_path / "new.pdf", new_figures, pages)
     result = co.carry_over({"input_path": original, "working_pdf": new})
-    return alts(new), result["notes"]
+    return alts(new), result["notes"][:1]          # the first note is about image descriptions
 
 
 # ---------------------------------------------------------------- reading and matching
@@ -111,6 +111,7 @@ def test_a_broken_file_never_raises_and_says_so(tmp_path):
     broken.write_bytes(b"this is not a pdf")
     result = co.carry_over({"input_path": original, "working_pdf": str(broken)})
     assert result["notes"][0].startswith("Image descriptions from the original could not be carried over")
+    assert result["notes"][1].startswith("Heading levels from the original could not be carried over")
     assert broken.read_bytes() == b"this is not a pdf"
 
 
