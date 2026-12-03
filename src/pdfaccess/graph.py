@@ -1,13 +1,17 @@
 """The LangGraph graph for the quick-fix stage (no AI model needed).
 
-start -> inspect -> (ocr, only when pages are pictures of text) -> tag
+start -> inspect -> coverage -> (ocr, only when pages are pictures of text) -> tag
       -> solve (metadata, placeholders, validate) -> (repair: apply_fixers -> solve again, or describe_charts -> report) -> end
+
+coverage measures how well the file is already tagged; it only measures, nothing is switched on yet (every file still
+goes to tag; route_by_coverage is not used in the graph).
 
 The slow stage (describe_charts, a local vision model) runs once, after validation, so the repair loop never repeats it.
 """
 from langgraph.graph import END, START, StateGraph
 
 from .nodes.apply_fixers import apply_fixers
+from .nodes.coverage import coverage
 from .nodes.describe_charts import describe_charts
 from .nodes.inspect_pdf import inspect_pdf
 from .nodes.ocr import ocr
@@ -53,11 +57,12 @@ def route_by_coverage(state):
 
 def build_graph():
     graph = StateGraph(AgentState)
-    for name, node in [("inspect", inspect_pdf), ("ocr", ocr), ("tag", tag), ("solve", solve),
+    for name, node in [("inspect", inspect_pdf), ("coverage", coverage), ("ocr", ocr), ("tag", tag), ("solve", solve),
                        ("apply_fixers", apply_fixers), ("describe_charts", describe_charts), ("report", report)]:
         graph.add_node(name, node)
     graph.add_edge(START, "inspect")
-    graph.add_conditional_edges("inspect", route_after_inspect, {"ocr": "ocr", "tag": "tag"})
+    graph.add_edge("inspect", "coverage")       # measures the original; route_by_coverage is not switched on yet
+    graph.add_conditional_edges("coverage", route_after_inspect, {"ocr": "ocr", "tag": "tag"})
     graph.add_edge("ocr", "tag")
     graph.add_edge("tag", "solve")
     graph.add_conditional_edges("solve", route_after_validate, {"repair": "apply_fixers", "report": "describe_charts"})   # "report" = we are done repairing; the last two steps follow

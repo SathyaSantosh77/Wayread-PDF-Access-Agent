@@ -23,6 +23,7 @@ from .graph import build_graph
 # What to tell the user after each step finishes. Used by the window's progress bar.
 STEP_TEXT = {
     "inspect": "Looked through the PDF",
+    "coverage": "Measured how well the file was already tagged",
     "ocr": "Read the scanned pages",
     "tag": "Added headings, tables and reading order",
     "solve": "Set the document settings, checked the pictures and checked the file against PDF/UA",
@@ -30,7 +31,7 @@ STEP_TEXT = {
     "describe_charts": "Described the charts",
     "report": "Wrote the report",
 }
-STEP_COUNT = 5       # a normal run has about this many steps (the scan step and repeats vary)
+STEP_COUNT = 6       # a normal run has about this many steps (the scan step and repeats vary)
 
 
 def run(path, out_dir=None, lang=None, max_attempts=3, describe=True, model=None, ollama_host=None, progress=None):

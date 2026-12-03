@@ -144,4 +144,13 @@ def coverage(state):
         result["verdict"] = decide_verdict(result, None if failed is None else structural)
     except Exception as error:                  
         result = {"verdict": "untagged", "error": str(error)}
-    return {"coverage": result, "notes": [f"Before any change, the original file looks {result['verdict']}."]}
+    return {"coverage": result, "notes": [f"Before any change, the original file was {VERDICT_WORDS[result['verdict']]}."]}
+
+
+# How each verdict is said in the report, in plain words.
+VERDICT_WORDS = {
+    "untagged": "not tagged",
+    "badly": "badly tagged (its tag tree is empty or very sparse)",
+    "partly": "partly tagged (its structure has some problems)",
+    "fully": "fully tagged",
+}
