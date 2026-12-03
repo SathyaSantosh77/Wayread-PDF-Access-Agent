@@ -1,6 +1,6 @@
 import pytest
 
-from pdfaccess.graph import route_after_inspect, route_after_validate, route_by_coverage
+from pdfaccess.graph import route_after_coverage, route_after_inspect, route_after_validate, route_by_coverage
 
 
 def test_ocr_only_when_pages_are_scans():
@@ -67,3 +67,19 @@ def test_verdict_that_is_a_list_falls_back_to_tagging():
 
 def test_verdict_that_is_a_dict_falls_back_to_tagging():
     assert route_by_coverage({"coverage": {"verdict": {"name": "fully"}}}) == "tag"
+
+
+@pytest.mark.parametrize("verdict, scanned, path", [
+    ("fully", [], "keep"),
+    ("fully", [2], "keep"),           # a fully tagged file keeps its tags even if a page looks scanned
+    ("partly", [], "tag"),
+    ("badly", [], "tag"),
+    ("untagged", [], "tag"),
+    ("untagged", [1], "ocr"),
+    (None, [], "tag"),
+])
+def test_route_after_coverage(verdict, scanned, path):
+    state = {"scanned_pages": scanned}
+    if verdict is not None:
+        state["coverage"] = {"verdict": verdict}
+    assert route_after_coverage(state) == path

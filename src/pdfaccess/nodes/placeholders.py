@@ -10,6 +10,15 @@ import pikepdf
 GENERIC_ALT = re.compile(r"^\s*(image|figure|picture|graphic)?\s*\d*\s*$", re.IGNORECASE)
 SCAN_ALT = "Scanned picture of page {}. Its text was read with OCR and follows in the document."
 OUR_PLACEHOLDER = re.compile(r"^Image on page (\d+|unknown)\. No description available yet\.$")
+WORD = re.compile(r"[^\W\d_]{2,}")          # a real description has at least one word of 2+ letters
+
+
+def is_useless_alt(alt):
+    """True for alt text a screen reader user learns nothing from: empty, "image 1"-style labels, or stray
+    symbols with no real word (for example bullet characters). Real descriptions are never useless, so they
+    are never replaced, whatever their length or language. Our own placeholder is handled separately."""
+    text = str(alt or "").strip()
+    return not text or bool(GENERIC_ALT.match(text)) or not WORD.search(text)
 
 
 def _n(count, one, many):
@@ -49,12 +58,12 @@ def placeholders(state):
             if kind == "/Figure":
                 pg = elem.get("/Pg")
                 number = page_of.get(pg.objgen, "unknown") if pg is not None else "unknown"
-                if number in ocr_pages and (not alt or GENERIC_ALT.match(alt) or OUR_PLACEHOLDER.match(alt)):
+                if number in ocr_pages and (is_useless_alt(alt) or OUR_PLACEHOLDER.match(alt)):
                     # the picture of a scanned page: its text was read with OCR, so say that instead of "no description"
                     elem.Alt = pikepdf.String(SCAN_ALT.format(number))
                 elif OUR_PLACEHOLDER.match(alt):
                     pending += 1
-                elif not alt or GENERIC_ALT.match(alt):
+                elif is_useless_alt(alt):                  # never true for a real description: those are kept
                     elem.Alt = pikepdf.String(f"Image on page {number}. No description available yet.")
                     changed += 1
                     pending += 1
