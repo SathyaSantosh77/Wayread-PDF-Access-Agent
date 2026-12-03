@@ -1,4 +1,6 @@
-from pdfaccess.graph import route_after_inspect, route_after_validate
+import pytest
+
+from pdfaccess.graph import route_after_inspect, route_after_validate, route_by_coverage
 
 
 def test_ocr_only_when_pages_are_scans():
@@ -23,3 +25,45 @@ def test_stops_at_attempt_limit():
 def test_stops_when_same_problems_repeat():
     state = {"fixable_ids": ["verapdf:7.1-8"], "attempts": 1, "max_attempts": 3, "last_repair_ids": ["verapdf:7.1-8"]}
     assert route_after_validate(state) == "report"
+
+
+@pytest.mark.parametrize("verdict, path", [
+    ("untagged", "tag"),
+    ("badly", "tag_and_carry"),
+    ("partly", "tag_and_carry"),
+    ("fully", "keep"),
+])
+def test_each_coverage_verdict_goes_to_its_path(verdict, path):
+    assert route_by_coverage({"coverage": {"verdict": verdict}}) == path
+
+
+def test_no_coverage_falls_back_to_tagging():
+    assert route_by_coverage({}) == "tag"
+
+
+def test_coverage_set_to_none_falls_back_to_tagging():
+    assert route_by_coverage({"coverage": None}) == "tag"
+
+
+def test_coverage_without_a_verdict_falls_back_to_tagging():
+    assert route_by_coverage({"coverage": {}}) == "tag"
+
+
+def test_unknown_verdict_falls_back_to_tagging():
+    assert route_by_coverage({"coverage": {"verdict": "something new"}}) == "tag"
+
+
+def test_coverage_that_is_a_string_falls_back_to_tagging():
+    assert route_by_coverage({"coverage": "fully"}) == "tag"
+
+
+def test_coverage_that_is_a_list_falls_back_to_tagging():
+    assert route_by_coverage({"coverage": ["fully"]}) == "tag"
+
+
+def test_verdict_that_is_a_list_falls_back_to_tagging():
+    assert route_by_coverage({"coverage": {"verdict": ["fully"]}}) == "tag"
+
+
+def test_verdict_that_is_a_dict_falls_back_to_tagging():
+    assert route_by_coverage({"coverage": {"verdict": {"name": "fully"}}}) == "tag"
