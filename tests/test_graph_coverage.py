@@ -3,7 +3,7 @@ import os
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
 
-from pdfaccess.graph import build_graph, route_after_inspect
+from pdfaccess.graph import build_graph, route_after_coverage
 from pdfaccess.nodes import coverage as cov
 
 
@@ -13,6 +13,7 @@ def test_coverage_is_a_node_after_inspect_and_routes_like_before():
     assert "coverage" in graph.nodes
     assert ("inspect", "coverage") in edges
     assert ("coverage", "ocr") in edges and ("coverage", "tag") in edges
+    assert ("coverage", "solve") in edges              # a fully tagged file keeps its tags
     assert ("inspect", "tag") not in edges and ("inspect", "ocr") not in edges
 
 
@@ -25,7 +26,7 @@ def test_an_untagged_file_still_goes_to_tag(tmp_path, monkeypatch):
     state = {"input_path": path, "scanned_pages": []}
     state.update(cov.coverage(state))
     assert state["coverage"]["verdict"] == "untagged"
-    assert route_after_inspect(state) == "tag"        # the route the graph uses after coverage is unchanged
+    assert route_after_coverage(state) == "tag"
 
 
 def test_coverage_never_changes_the_input_or_the_working_file(tmp_path, monkeypatch):

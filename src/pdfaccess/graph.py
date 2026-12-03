@@ -3,8 +3,8 @@
 start -> inspect -> coverage -> (ocr, only when pages are pictures of text) -> tag
       -> solve (metadata, placeholders, validate) -> (repair: apply_fixers -> solve again, or describe_charts -> report) -> end
 
-coverage measures how well the file is already tagged; it only measures, nothing is switched on yet (every file still
-goes to tag; route_by_coverage is not used in the graph).
+coverage measures how well the original is already tagged. A "fully" tagged file skips ocr and tag and goes straight to
+solve, so the author's own tags and descriptions are kept. Every other file takes the usual way (carry_over comes later).
 
 The slow stage (describe_charts, a local vision model) runs once, after validation, so the repair loop never repeats it.
 """
@@ -55,14 +55,23 @@ def route_by_coverage(state):
     return VERDICT_TO_PATH.get(verdict, "tag")
 
 
+def route_after_coverage(state):
+    """After measuring the original: a fully tagged file keeps its own tags and goes straight to solve.
+    Every other file goes the usual way (ocr when pages are pictures of text, then tag). "tag_and_carry" also
+    takes the usual way until the carry_over node exists."""
+    if route_by_coverage(state) == "keep":
+        return "keep"
+    return route_after_inspect(state)
+
+
 def build_graph():
     graph = StateGraph(AgentState)
     for name, node in [("inspect", inspect_pdf), ("coverage", coverage), ("ocr", ocr), ("tag", tag), ("solve", solve),
                        ("apply_fixers", apply_fixers), ("describe_charts", describe_charts), ("report", report)]:
         graph.add_node(name, node)
     graph.add_edge(START, "inspect")
-    graph.add_edge("inspect", "coverage")       # measures the original; route_by_coverage is not switched on yet
-    graph.add_conditional_edges("coverage", route_after_inspect, {"ocr": "ocr", "tag": "tag"})
+    graph.add_edge("inspect", "coverage")       # measures how well the original is already tagged
+    graph.add_conditional_edges("coverage", route_after_coverage, {"keep": "solve", "ocr": "ocr", "tag": "tag"})
     graph.add_edge("ocr", "tag")
     graph.add_edge("tag", "solve")
     graph.add_conditional_edges("solve", route_after_validate, {"repair": "apply_fixers", "report": "describe_charts"})   # "report" = we are done repairing; the last two steps follow

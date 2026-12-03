@@ -22,7 +22,7 @@ import subprocess
 
 import pikepdf
 
-from .placeholders import GENERIC_ALT, OUR_PLACEHOLDER, _walk
+from .placeholders import OUR_PLACEHOLDER, _walk, is_useless_alt
 from .validate import _command, parse_result
 
 MIN_TAGS_PER_PAGE = 2          
@@ -31,7 +31,6 @@ MIN_PAGES_COVERED_RATIO = 0.9
 
 STRUCTURE_PREFIXES = ("7.1-3", "7.3", "7.4", "7.5")
 HEADING = re.compile(r"^/H([1-6]?)$")
-WORD = re.compile(r"[^\W\d_]{2,}")             
 
 def is_tagged(pdf):
     """Return (has_tree, marked, tag_count) for an open pikepdf.Pdf."""
@@ -54,7 +53,7 @@ def _alt_kind(alt):
     text = str(alt).strip() if alt is not None else ""
     if not text:
         return "missing"
-    if OUR_PLACEHOLDER.match(text) or GENERIC_ALT.match(text) or not WORD.search(text):
+    if OUR_PLACEHOLDER.match(text) or is_useless_alt(text):     # the same rule placeholders.py uses
         return "junk"                           # e.g. "image 3", our placeholder, or stray symbols like "ﾷ ﾷ ﾷ"
     return "real"
 
@@ -152,5 +151,5 @@ VERDICT_WORDS = {
     "untagged": "not tagged",
     "badly": "badly tagged (its tag tree is empty or very sparse)",
     "partly": "partly tagged (its structure has some problems)",
-    "fully": "fully tagged",
+    "fully": "fully tagged, so its own tags were kept and only the problems the check found were repaired",
 }
