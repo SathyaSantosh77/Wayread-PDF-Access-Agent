@@ -13,8 +13,12 @@ Where a Figure is drawn is found the same way on both sides: each tag points to 
 a number (MCID), and pdfplumber reports that number for every picture it finds. The picture rectangles that belong
 to a Figure, joined together, are the Figure's rectangle.
 
-This version carries image descriptions only. Heading levels, title and language come later.
+It also carries heading levels (4b): a heading in the original whose visible text matches exactly one tag on the
+same page of the new file gives that tag its level (H1..H6). Levels are applied in reading order and never allowed
+to skip a level (H1 then H3), because PDF/UA forbids that.
 """
+import re
+
 import pdfplumber
 import pikepdf
 
@@ -155,20 +159,172 @@ def apply(path, pairs):
     return written
 
 
+# ---------------------------------------------------------------- heading levels (4b)
+
+HEADING = re.compile(r"^/H([1-6])$")
+TEXT_KINDS = {"/P", "/H", "/H1", "/H2", "/H3", "/H4", "/H5", "/H6"}     # tags that may receive a heading level
+
+
+def _norm(text):
+    """Text for comparing: lower case, one space between words."""
+    return " ".join(str(text).lower().split())
+
+
+def _texts(path):
+    """{(page_number, mcid): text} from the characters pdfplumber finds inside marked content."""
+    pieces = {}
+    with pdfplumber.open(path) as pdf:
+        for number, page in enumerate(pdf.pages, start=1):
+            for char in page.chars:
+                if char.get("mcid") is not None:
+                    pieces.setdefault((number, char["mcid"]), []).append(char["text"])
+    return {key: "".join(chars) for key, chars in pieces.items()}
+
+
+def _text_tags(pdf):
+    """Every tag in reading order: {"objgen", "kind" (role map resolved), "page", "marks"}. "marks" are the
+    (page_number, mcid) pairs of the tag AND everything below it, so a heading's text includes its children."""
+    page_numbers = {page.objgen: number for number, page in enumerate(pdf.pages, start=1)}
+    tree = pdf.Root.get("/StructTreeRoot")
+    role_map = tree.get("/RoleMap", {}) if tree is not None else {}
+    tags, seen = [], set()
+
+    def resolve(kind):
+        for _ in range(10):                                    # follow the role map (custom name -> standard name)
+            if kind not in role_map:
+                break
+            kind = str(role_map[kind])
+        return kind
+
+    def walk(node, page):
+        if isinstance(node, pikepdf.Array):
+            for child in node:
+                walk(child, page)
+            return
+        if not isinstance(node, pikepdf.Dictionary) or "/S" not in node:
+            return
+        if node.objgen != (0, 0):
+            if node.objgen in seen:
+                return
+            seen.add(node.objgen)
+        page = node.get("/Pg", page)
+        refs = []
+        _mcids(node.get("/K"), page, refs)
+        marks = [(page_numbers.get(pg.objgen) if isinstance(pg, pikepdf.Dictionary) else None, mcid) for pg, mcid in refs]
+        tags.append({"objgen": node.objgen, "kind": resolve(str(node.S)), "marks": marks})
+        walk(node.get("/K"), page)
+
+    if tree is not None:
+        walk(tree.get("/K"), None)
+    return tags
+
+
+def read_text_tags(path):
+    """Tags that hold text, with their page and normalised text: [{"objgen", "kind", "page", "text"}].
+    A tag whose text sits on more than one page gets page None and is never matched."""
+    texts = _texts(path)
+    with pikepdf.open(path) as pdf:
+        tags = _text_tags(pdf)
+    found = []
+    for tag in tags:
+        if tag["kind"] not in TEXT_KINDS:
+            continue
+        marks = [mark for mark in tag["marks"] if mark in texts]
+        pages = {mark[0] for mark in marks}
+        text = _norm("".join(texts[mark] for mark in marks))
+        if text:
+            found.append({"objgen": tag["objgen"], "kind": tag["kind"],
+                          "page": pages.pop() if len(pages) == 1 else None, "text": text})
+    return found
+
+
+def match_headings(original, new):
+    """Pair each numbered heading (H1..H6) in the original with the ONE tag in the new file that has the same page
+    and exactly the same text. Two candidates, or two original headings with the same text, means skip."""
+    headings = [tag for tag in original if HEADING.match(tag["kind"]) and tag["page"]]
+    keys = [(h["page"], h["text"]) for h in headings]
+    pairs, skipped = [], []
+    for heading in headings:
+        key = (heading["page"], heading["text"])
+        found = [tag for tag in new if (tag["page"], tag["text"]) == key]
+        if len(found) == 1 and keys.count(key) == 1:
+            pairs.append((heading, found[0]))
+        else:
+            skipped.append(heading)
+    return pairs, skipped
+
+
+def apply_headings(path, pairs, new_tags):
+    """Give matched tags the original level, in reading order, never skipping a level: a heading may be at most one
+    level deeper than the heading before it. Returns (changed, promoted, too_deep):
+    changed = levels written, promoted = of those, paragraphs that became headings, too_deep = skipped for the order."""
+    wanted = {fig["objgen"]: int(HEADING.match(heading["kind"]).group(1)) for heading, fig in pairs}
+    changed = promoted = too_deep = 0
+    previous = 0                                               # level of the last heading so far (0 = none yet)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        for tag in new_tags:                                   # reading order of the new file
+            current = HEADING.match(tag["kind"])
+            level = wanted.get(tag["objgen"])
+            if level is not None:
+                if level > previous + 1:                       # would skip a level: keep the tag as the tagger made it
+                    too_deep += 1
+                elif not current or int(current.group(1)) != level:
+                    pdf.get_object(tag["objgen"]).S = pikepdf.Name(f"/H{level}")
+                    changed += 1
+                    promoted += tag["kind"] == "/P"
+                    previous = level
+                    continue
+            if current:
+                previous = int(current.group(1))
+        if changed:
+            pdf.save(path)
+    return changed, promoted, too_deep
+
+
 def carry_over(state):
     """The node. Reads state["input_path"] (the original, never changed) and changes state["working_pdf"] in place.
     It never raises: on any problem the file stays exactly as tag made it, and the report says so."""
+    return {"notes": [_carry_descriptions(state), _carry_headings(state)]}
+
+
+def _carry_descriptions(state):
+    """4a: image descriptions. Returns one note."""
     try:
         original = read_figures(state["input_path"])
         new = read_figures(state["working_pdf"])
         pairs, skipped = match(original, new)
         written = apply(state["working_pdf"], pairs)
     except Exception as error:                                  # a carry-over problem must never stop a run
-        return {"notes": [f"Image descriptions from the original could not be carried over ({error})."]}
+        return f"Image descriptions from the original could not be carried over ({error})."
     real = len(pairs) + len(skipped)                            # every original Figure with a real description
     if not real:
-        return {"notes": ["The original had no real image descriptions to carry over."]}
+        return "The original had no real image descriptions to carry over."
     note = f"Carried over {written} of {real} image descriptions from the original."
     if skipped:
         note += f" {len(skipped)} could not be matched with confidence, so those images keep a placeholder."
-    return {"notes": [note]}
+    return note
+
+
+def _carry_headings(state):
+    """4b: heading levels. Returns one note."""
+    try:
+        original = read_text_tags(state["input_path"])
+        new = read_text_tags(state["working_pdf"])
+        pairs, skipped = match_headings(original, new)
+        with pikepdf.open(state["working_pdf"]) as pdf:
+            order = [{"objgen": tag["objgen"], "kind": tag["kind"]} for tag in _text_tags(pdf) if tag["kind"] in TEXT_KINDS]
+        changed, promoted, too_deep = apply_headings(state["working_pdf"], pairs, order)
+    except Exception as error:                                  # never stop a run
+        return f"Heading levels from the original could not be carried over ({error})."
+    total = len(pairs) + len(skipped)
+    if not total:
+        return "The original had no numbered headings to carry over."
+    same = len(pairs) - changed - too_deep                      # matched, and the new tag already had that level
+    note = f"Carried over the heading level of {changed + same} of {total} headings"
+    if promoted:
+        note += f" ({promoted} paragraph{'s' if promoted != 1 else ''} became a heading)"
+    note += "."
+    if skipped or too_deep:
+        note += (f" {len(skipped) + too_deep} skipped (no confident match, or the level would skip one,"
+                 " which PDF/UA does not allow).")
+    return note
