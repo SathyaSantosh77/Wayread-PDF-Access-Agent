@@ -10,15 +10,22 @@ import pikepdf
 GENERIC_ALT = re.compile(r"^\s*(image|figure|picture|graphic)?\s*\d*\s*$", re.IGNORECASE)
 SCAN_ALT = "Scanned picture of page {}. Its text was read with OCR and follows in the document."
 OUR_PLACEHOLDER = re.compile(r"^Image on page (\d+|unknown)\. No description available yet\.$")
-WORD = re.compile(r"[^\W\d_]{2,}")          # a real description has at least one word of 2+ letters
 
 
 def is_useless_alt(alt):
-    """True for alt text a screen reader user learns nothing from: empty, "image 1"-style labels, or stray
-    symbols with no real word (for example bullet characters). Real descriptions are never useless, so they
-    are never replaced, whatever their length or language. Our own placeholder is handled separately."""
+    """True only for alt text that is OBVIOUSLY junk, so a real description is never replaced:
+    empty, an "image 3"-style label, only symbols (no letter or digit at all), or one character repeated
+    (for example the bullets "ﾷ ﾷ ﾷ", "..." or "---"). Single letters, "3D", "Q2", "42" or one Chinese
+    character count as real. Our own placeholder is handled separately."""
     text = str(alt or "").strip()
-    return not text or bool(GENERIC_ALT.match(text)) or not WORD.search(text)
+    if not text:
+        return True
+    if GENERIC_ALT.match(text) and not text.isdigit():     # "image 3", "figure"; a bare number like "42" is kept
+        return True
+    if not any(ch.isalnum() for ch in text):
+        return True
+    characters = "".join(text.split())                      # ignore spaces and line breaks
+    return len(characters) >= 2 and len(set(characters)) == 1
 
 
 def _n(count, one, many):
