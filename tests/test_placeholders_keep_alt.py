@@ -49,7 +49,7 @@ def test_a_missing_description_gets_the_honest_placeholder(tmp_path):
     assert result["placeholders_pending"] == 1
 
 
-@pytest.mark.parametrize("junk", ["", "   ", "image 3", "Picture 12", "ﾷ ﾷ ﾷ", "A"])
+@pytest.mark.parametrize("junk", ["", "   ", "image 3", "Picture 12", "ﾷ ﾷ ﾷ", "...", "---", "•", "!!"])
 def test_junk_is_treated_as_missing(tmp_path, junk):
     path = make_pdf(tmp_path / "a.pdf", [junk])
     run(path)
@@ -85,14 +85,16 @@ def test_a_mixed_file_keeps_the_real_ones_and_fills_the_missing_ones(tmp_path):
     assert result["placeholders_pending"] == 2
 
 
-@pytest.mark.parametrize("text", ["Διάγραμμα πωλήσεων ανά περιοχή", "Диаграмма продаж по регионам", "地図"])
+@pytest.mark.parametrize("text", ["A", "3D", "Q2", "π", "Ω", "猫", "42",
+                                  "Διάγραμμα πωλήσεων ανά περιοχή", "Диаграмма продаж по регионам", "地図"])
 def test_real_descriptions_in_other_scripts_are_kept(tmp_path, text):
     path = make_pdf(tmp_path / "a.pdf", [text])
     run(path)
     assert read_alts(path) == [text]
 
 
-@pytest.mark.parametrize("alt", [None, "", "image 3", "ﾷ ﾷ", "A", "Photo of the lab", "Диаграмма", PLACEHOLDER])
+@pytest.mark.parametrize("alt", [None, "", "image 3", "ﾷ ﾷ", "...", "!!", "A", "3D", "π", "猫", "42",
+                                 "Photo of the lab", "Диаграмма", PLACEHOLDER])
 def test_placeholders_and_coverage_use_the_same_rule(alt):
     useless = is_useless_alt(alt) or (alt == PLACEHOLDER)
     assert useless == (_alt_kind(alt) != "real")

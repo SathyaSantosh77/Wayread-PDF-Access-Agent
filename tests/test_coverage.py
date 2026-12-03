@@ -90,7 +90,7 @@ def test_tree_stats_classifies_figure_alt_text(tmp_path):
     elements = [("Figure", 1, {"/Alt": alt} if alt is not None else None) for alt in alts]
     with pikepdf.open(tagged_pdf(tmp_path / "a.pdf", elements)) as pdf:
         kinds = [figure["alt"] for figure in cov.tree_stats(pdf)["inventory"]["figures"]]
-    assert kinds == ["real", "junk", "junk", "junk", "junk", "missing", "missing"]
+    assert kinds == ["real", "junk", "junk", "junk", "real", "missing", "missing"]     # a single letter counts as real
 
 
 def test_tree_stats_counts_headings_tables_lists_links_and_pages(tmp_path):
