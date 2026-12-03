@@ -26,6 +26,7 @@ STEP_TEXT = {
     "coverage": "Measured how well the file was already tagged",
     "ocr": "Read the scanned pages",
     "tag": "Added headings, tables and reading order",
+    "carry_over": "Kept the original's image descriptions",
     "solve": "Set the document settings, checked the pictures and checked the file against PDF/UA",
     "apply_fixers": "Repaired problems the check found",
     "describe_charts": "Described the charts",
