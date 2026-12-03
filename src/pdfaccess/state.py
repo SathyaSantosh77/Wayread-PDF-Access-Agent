@@ -35,6 +35,7 @@ class AgentState(TypedDict, total=False):
     validated: Optional[bool]    # None means the validator was not available
     language_note: str
     title_note: str
+    coverage: dict               # how well the ORIGINAL was already tagged (nodes/coverage.py); its "verdict" feeds route_by_coverage
     # plain-language log, appended to by every node
     notes: Annotated[list, operator.add]
     # outputs
