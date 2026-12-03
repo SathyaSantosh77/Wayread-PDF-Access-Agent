@@ -33,6 +33,24 @@ def route_after_validate(state):
     return "repair"
 
 
+VERDICT_TO_PATH = {
+    "untagged": "tag",
+    "badly": "tag_and_carry",
+    "partly": "tag_and_carry",
+    "fully": "keep",
+}
+
+
+def route_by_coverage(state):
+    """Pick the next path from the coverage verdict. Anything missing or
+    unknown means "tag": it is what Wayread does today, so it is the safe choice."""
+    coverage = state.get("coverage")
+    verdict = coverage.get("verdict") if isinstance(coverage, dict) else None
+    if not isinstance(verdict, str):
+        return "tag"
+    return VERDICT_TO_PATH.get(verdict, "tag")
+
+
 def build_graph():
     graph = StateGraph(AgentState)
     for name, node in [("inspect", inspect_pdf), ("ocr", ocr), ("tag", tag), ("solve", solve),
