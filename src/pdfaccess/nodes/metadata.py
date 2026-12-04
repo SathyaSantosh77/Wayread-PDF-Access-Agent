@@ -10,6 +10,43 @@ from pikepdf import Dictionary, Name
 from pypdf import PdfReader
 
 
+# Overriding the author's own language needs a clear signal: enough text, and the detector very sure.
+OVERRIDE_MIN_CHARS = 200
+OVERRIDE_MIN_PROBABILITY = 0.95
+
+
+def _page_text(path, pages=3):
+    try:
+        reader = PdfReader(path)
+        return " ".join((reader.pages[i].extract_text() or "") for i in range(min(pages, len(reader.pages))))
+    except Exception:
+        return ""
+
+
+def detect_language_confident(path, pages=3):
+    """Returns (code, probability, characters) from the first pages, or (None, 0.0, characters) when it cannot tell.
+    Used only to decide whether the author's own language setting is clearly wrong."""
+    try:
+        from langdetect import DetectorFactory, detect_langs
+    except ImportError:
+        return None, 0.0, 0
+    DetectorFactory.seed = 0
+    text = _page_text(path, pages)
+    characters = sum(ch.isalpha() for ch in text)
+    if characters < 40:
+        return None, 0.0, characters
+    try:
+        best = detect_langs(text)[0]
+    except Exception:
+        return None, 0.0, characters
+    return best.lang, best.prob, characters
+
+
+def _primary(lang):
+    """The language part of a tag: "en-GB" -> "en", "EN-us" -> "en", "zh-cn" -> "zh"."""
+    return str(lang).split("-")[0].lower()
+
+
 def detect_language(path, pages=3):
     """Returns a language code such as "en" or "fr", or None when it cannot tell."""
     try:
@@ -87,8 +124,17 @@ def metadata(state):
     elif is_valid_lang(existing) and state.get("attempts", 0) > 0:
         # a repair round: the language was already settled in the first round, so keep it and its note
         lang, language_note = existing, state.get("language_note") or f"The document language is {existing}."
-    elif is_valid_lang(existing):                       # the author's own language setting: keep it, never guess over it
-        lang, language_note = existing, f"The document language ({existing}) was kept from the original file."
+    elif is_valid_lang(existing):
+        # the author's own setting: keep it, unless the text is long enough and very clearly another language
+        found, probability, characters = detect_language_confident(path)
+        clearly_other = (found and _primary(found) != _primary(existing)
+                         and probability >= OVERRIDE_MIN_PROBABILITY and characters >= OVERRIDE_MIN_CHARS)
+        if clearly_other:
+            lang = found
+            language_note = (f"The file said {existing} but the text reads as {found}, so the language was set to {found}. "
+                             "Please check that this is right.")
+        else:
+            lang, language_note = existing, f"The document language ({existing}) was kept from the original file."
     else:
         found = detect_language(path)
         if found:
