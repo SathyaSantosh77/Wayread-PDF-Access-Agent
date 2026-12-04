@@ -117,7 +117,58 @@ def _names_at(data, target):
     return [name for name, value in zip(data['categories'], data['values']) if value == target]
 
 
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _join(names):
+    """["a"] -> "a", ["a", "b"] -> "a and b", ["a", "b", "c"] -> "a, b and c"."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def describe_grouped_bar(data):
+    """A bar chart with two or more series (grouped or stacked bars): every value, group by group.
+
+    data = {"categories": ["2019", "2020"], "series": [{"name": "Men", "values": [51, 49]},
+                                                       {"name": "Women", "values": [44, 46]}], ...}"""
+    categories, series = data['categories'], data['series']
+    if not categories or len(series) < 2:
+        raise ValueError("a bar chart with series needs groups and at least two series")
+    names = []
+    for number, entry in enumerate(series, start=1):
+        values = entry.get('values') if isinstance(entry, dict) else None
+        if not isinstance(values, list) or len(values) != len(categories):
+            raise ValueError("every series needs exactly one value per group")
+        if not all(_is_number(v) for v in values):
+            raise ValueError("every value must be a number")
+        names.append(str(entry.get('name') or "").strip() or f"Series {number}")
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError("two series have the same name, so the sentences would be unclear")
+
+    parts = [
+        _opener("Bar chart", data),
+        f"The horizontal axis is {data['x_label']}. The vertical axis is {data['y_label']}.",
+        f"There {'is 1 group' if len(categories) == 1 else f'are {len(categories)} groups'} "
+        f"and {len(series)} series: {_join(names)}.",
+    ]
+    for index, group in enumerate(categories):
+        bars = [f"{name} is {_amount(entry['values'][index], data)}" for name, entry in zip(names, series)]
+        parts.append(f"{group}: {_join(bars)}.")
+
+    every = [(name, group, value) for name, entry in zip(names, series)
+             for group, value in zip(categories, entry['values'])]
+    for word, target in (("highest", max(v for _n, _g, v in every)), ("lowest", min(v for _n, _g, v in every))):
+        where = _join([f"{name} in {group}" for name, group, value in every if value == target])
+        parts.append(f"The {word} is {where} at {_amount(target, data)}.")
+    return " ".join(parts)
+
+
 def describe_bar(data):
+    series = data.get('series')
+    if isinstance(series, list) and len(series) > 1:            # grouped or stacked bars
+        return describe_grouped_bar(data)
+    if isinstance(series, list) and len(series) == 1 and 'values' not in data and isinstance(series[0], dict):
+        data = dict(data, values=series[0].get('values'))       # one series: an ordinary bar chart
     categories, values = data['categories'], data['values']
 
     if not categories or len(categories) != len(values):
@@ -335,4 +386,8 @@ def describe(data, page_text=None):
         data = dict(data, unit=None)                            # a pie already says each slice as a % of the total
     if data.get("title") and _already_on_the_page(data["title"], page_text):
         data = dict(data, title="")
-    return writers[kind](data)
+    try:
+        return writers[kind](data)
+    except (KeyError, TypeError, AttributeError, IndexError) as error:
+        # a field is missing or has the wrong kind of value: that is an unusable answer, not a crash
+        raise ValueError(f"the chart data is incomplete ({type(error).__name__}: {error})") from error

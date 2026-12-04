@@ -4,7 +4,7 @@ import json
 import pytest
 
 from fake_ollama import FakeOllama
-from pdfaccess.chart_model import BadModelAnswer, ModelUnavailable, ask_chart_data
+from pdfaccess.chart_model import SCHEMA, BadModelAnswer, ModelUnavailable, ask_chart_data
 
 IMAGE = b"\x89PNG fake image bytes"
 GOOD = {"type": "bar", "title": "T", "x_label": "X", "y_label": "Y", "categories": ["a", "b"], "values": [1, 2]}
@@ -23,11 +23,11 @@ def test_sends_the_image_base64_encoded_to_the_chosen_model():
     assert request["messages"][0]["images"] == [base64.b64encode(IMAGE).decode()]
 
 
-def test_asks_for_json_with_no_randomness_and_no_streaming():
+def test_asks_for_json_in_the_schema_shape_with_no_randomness_and_no_streaming():
     with FakeOllama(answer=json.dumps(GOOD)) as fake:
         ask_chart_data(IMAGE, host=fake.url)
         request = fake.last_request
-    assert request["format"] == "json"
+    assert request["format"] == SCHEMA                   # was "json": now the schema itself (step 6a)
     assert request["stream"] is False
     assert request["options"]["temperature"] == 0
 
@@ -37,7 +37,7 @@ def test_the_prompt_asks_for_data_not_a_description():
         ask_chart_data(IMAGE, host=fake.url)
         prompt = fake.last_request["messages"][0]["content"].lower()
     assert "json" in prompt
-    assert "type" in prompt and "values" in prompt
+    assert "type" in prompt and "value" in prompt
 
 
 def test_accepts_an_answer_wrapped_in_code_fences():
