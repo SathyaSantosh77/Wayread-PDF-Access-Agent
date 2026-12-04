@@ -90,7 +90,7 @@ def test_a_picture_paired_with_a_figure_gets_an_ai_labelled_description(tmp_path
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     ask.answers = [BAR]
     result = node.describe_charts(state_for(path))
-    assert alts(path) == [describe(BAR)]
+    assert alts(path) == [describe(dict(BAR, verified=None))]      # a blank test picture: no printed numbers
     assert result["placeholders_pending"] == 0
     assert result["charts_described"] == 1
     assert "agent:chart-descriptions-pending" not in ids(result)
@@ -153,7 +153,7 @@ def test_one_bad_picture_does_not_stop_the_good_one(tmp_path, ask):
     result = node.describe_charts(state_for(path))
     assert ask.calls == 2
     assert alts(path)[0] == PLACEHOLDER.format(1)
-    assert alts(path)[1] == describe(BAR)
+    assert alts(path)[1] == describe(dict(BAR, verified=None))
     assert result["placeholders_pending"] == 1
 
 
@@ -209,7 +209,7 @@ def test_a_title_already_on_the_page_is_not_repeated_in_the_description(tmp_path
     monkeypatch.setattr(node, "_page_text", lambda path, page, cache: "Figure 1. Students by Faculty")
     ask.answers = [bar]
     node.describe_charts(state_for(path))
-    assert alts(path) == [describe(bar, page_text="Figure 1. Students by Faculty")]
+    assert alts(path) == [describe(dict(bar, verified=None), page_text="Figure 1. Students by Faculty")]
     assert "titled" not in alts(path)[0]
 
 
@@ -265,3 +265,17 @@ def test_a_title_already_on_the_page_is_not_added_as_a_caption_either(tmp_path, 
     monkeypatch.setattr(node, "add_table_layer", lambda p, f, pic, data: seen.append(data) or (True, None))
     node.describe_charts(state_for(path))
     assert seen[0]["title"] == ""
+
+
+def test_each_described_chart_gets_a_verified_or_estimated_note_and_a_count(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1], [1, 2])
+    ask.answers = [BAR, BAR]
+    flags = iter([True, None])
+    monkeypatch.setattr(node, "verify_chart",
+                        lambda image, data: dict(data, verified=next(flags), verified_detail="2 of 2 values"))
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == [describe(dict(BAR, verified=True)), describe(dict(BAR, verified=None))]
+    assert "1 chart had every value checked against the numbers printed on it; 1 chart says its values are estimates." \
+        in result["notes"]
+    assert "Chart on page 1: verified against the printed numbers (2 of 2 values)." in result["notes"]
+    assert "Chart on page 2: described with estimated values (2 of 2 values)." in result["notes"]

@@ -7,6 +7,7 @@ For each picture that can be safely paired with a Figure label:
 Anything that goes wrong for a picture leaves its honest placeholder in place and adds a line to the report.
 Nothing is ever guessed: no safe pairing, no description.
 """
+from ..chart_check import verify_chart
 from ..chart_model import BadModelAnswer, ModelUnavailable, ask_chart_data
 from ..describe import _already_on_the_page, describe
 from ..matching import match_pictures
@@ -64,8 +65,10 @@ def describe_charts(state):
     not_read, unsupported = [], []
     table_unclear = []                               # (page, reason): a table we refused to describe
     table_drawings = []                              # pages of tables with a drawing or arrow we do not describe
+    checked = {True: [], False: [], None: []}         # verified flag -> pages of described charts
     real_tables = 0                                  # table pictures turned into real tables
     layer_failed = []                                # (page, reason): described in words instead
+    notes_per_chart = []                             # one line per described chart: verified or estimated
     unavailable = None
     for picture, figure in pairs:
         try:
@@ -86,6 +89,8 @@ def describe_charts(state):
                 continue
             if data.get("drawings"):
                 table_drawings.append(picture["page"])
+        else:
+            data = verify_chart(image, data)          # are the numbers printed on the chart? (never raises)
         page_text = _page_text(path, picture["page"], texts)
         try:
             sentence = describe(data, page_text=page_text)
@@ -104,6 +109,10 @@ def describe_charts(state):
             layer_failed.append((picture["page"], why))
         set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
         described += 1
+        if "verified" in data:
+            checked[data["verified"]].append(picture["page"])
+            word = "verified against the printed numbers" if data["verified"] else "described with estimated values"
+            notes_per_chart.append(f"Chart on page {picture['page']}: {word} ({data.get('verified_detail', '')}).")
 
     # rebuild every chart issue from what is true now, so running twice never lists one twice
     issues = [i for i in state.get("agent_issues", []) if not i["id"].startswith("agent:chart-")]
@@ -153,5 +162,10 @@ def describe_charts(state):
         notes.append(f"{_n(described, 'chart description was', 'chart descriptions were')} written by a local AI model "
                      "from the chart's data. " + ("It is" if described == 1 else "They are")
                      + " marked as AI-written inside the file, but that is not read aloud.")
+        if checked[True] or checked[False] or checked[None]:
+            estimated = len(checked[False]) + len(checked[None])
+            notes.append(f"{_n(len(checked[True]), 'chart had', 'charts had')} every value checked against the "
+                         f"numbers printed on it; {_n(estimated, 'chart says', 'charts say')} its values are estimates.")
+            notes.extend(notes_per_chart)
     return {"placeholders_pending": remaining, "agent_issues": issues, "notes": notes,
             "charts_described": described, **validator}

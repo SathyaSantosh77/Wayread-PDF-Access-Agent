@@ -9,6 +9,9 @@ _CURRENCY = "$€£¥"
 
 
 # The only units the model may send, and how a sentence says them. Pie charts already say "%" for their slices.
+# Said once, at the end, when the numbers could not be checked against numbers printed on the chart.
+ESTIMATE_SENTENCE = "These values are estimates read from the picture and may be a little off."
+
 UNIT_WORDS = {"%": "percent", "$": "dollars", "€": "euros", "£": "pounds", "¥": "yen"}
 
 
@@ -387,7 +390,10 @@ def describe(data, page_text=None):
     if data.get("title") and _already_on_the_page(data["title"], page_text):
         data = dict(data, title="")
     try:
-        return writers[kind](data)
+        sentence = writers[kind](data)
     except (KeyError, TypeError, AttributeError, IndexError) as error:
         # a field is missing or has the wrong kind of value: that is an unusable answer, not a crash
         raise ValueError(f"the chart data is incomplete ({type(error).__name__}: {error})") from error
+    if kind != "table" and "verified" in data and data["verified"] is not True:
+        sentence += " " + ESTIMATE_SENTENCE                    # chart_check.py could not confirm the numbers
+    return sentence
