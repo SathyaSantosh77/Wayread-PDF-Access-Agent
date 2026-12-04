@@ -34,6 +34,7 @@ PROMPT = (
     'each arrow, {"from": the text where the arrow starts, "to": the text where it points}, copying the '
     "words exactly as they appear in the table. Leave arrows out if there are none. Row names go in the first column, never in a later one. "
     "Copy only text and numbers that are visible. Never guess a number. "
+    'If the values are shown with "%", "$", "€", "£" or "¥", add "unit" with that one sign; otherwise leave it out. '
     'If it is not one of these chart types, reply {"type": "other"}.'
 )
 
