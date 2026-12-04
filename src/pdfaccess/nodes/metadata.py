@@ -30,12 +30,30 @@ def detect_language(path, pages=3):
         return None
 
 
-GENERIC_TITLES = {"untitled", "(anonymous)", "anonymous", "document", "untitled document"}
+GENERIC_TITLES = {"untitled", "(anonymous)", "anonymous", "document", "untitled document", "powerpoint presentation",
+                  "slide 1", "presentation", "title"}
+GENERIC_PREFIXES = ("microsoft word - ", "microsoft powerpoint - ", "microsoft excel - ")
+FILE_ENDINGS = (".doc", ".docx", ".indd", ".tex", ".pdf", ".ppt", ".pptx", ".xls", ".xlsx", ".odt", ".rtf", ".txt")
+LANGUAGE_TAG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
+WORD = re.compile(r"[^\W\d_]{2,}")
+
+
+def is_valid_lang(lang):
+    """A usable language tag such as "en", "EN", "en-US" or "fr-CA" (simple BCP 47 shape). Not "", not "x-unknown"."""
+    text = str(lang or "").strip()
+    return bool(LANGUAGE_TAG.match(text)) and not text.lower().startswith(("x-", "und"))
 
 
 def _title_is_missing(title):
-    t = title.strip().lower()
-    return not t or t in GENERIC_TITLES or t.endswith((".doc", ".docx", ".indd", ".tex", ".pdf"))
+    """True when the title tells a reader nothing: empty, a file name, a generic word, or "Microsoft Word - x.docx"."""
+    t = str(title or "").strip().lower()
+    if not t or t in GENERIC_TITLES or t.startswith(GENERIC_PREFIXES) or t.endswith(FILE_ENDINGS):
+        return True
+    if "\\" in t or t.startswith("/") or re.match(r"[a-z]:/", t) or (re.fullmatch(r"[\w-]+", t) and "_" in t):
+        return True                                                           # a path, or a name like file_1
+    if re.fullmatch(r"document\s*\d+", t):                                    # Word's default "Document1"
+        return True
+    return not WORD.search(t)                                                 # no real word at all
 
 
 def _wrap_xmp(pdf):
@@ -62,8 +80,15 @@ def _wrap_xmp(pdf):
 def metadata(state):
     path = state["working_pdf"]
     asked = state.get("lang")
+    with pikepdf.open(path) as pdf:
+        existing = str(pdf.Root.get("/Lang", "")).strip()
     if asked:
         lang, language_note = asked, f"The document language was set to {asked}, as you asked."
+    elif is_valid_lang(existing) and state.get("attempts", 0) > 0:
+        # a repair round: the language was already settled in the first round, so keep it and its note
+        lang, language_note = existing, state.get("language_note") or f"The document language is {existing}."
+    elif is_valid_lang(existing):                       # the author's own language setting: keep it, never guess over it
+        lang, language_note = existing, f"The document language ({existing}) was kept from the original file."
     else:
         found = detect_language(path)
         if found:

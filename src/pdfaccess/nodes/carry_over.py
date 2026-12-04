@@ -22,6 +22,7 @@ import re
 import pdfplumber
 import pikepdf
 
+from .metadata import _title_is_missing, is_valid_lang
 from .placeholders import OUR_PLACEHOLDER, is_useless_alt
 
 MIN_OVERLAP = 0.5         
@@ -284,7 +285,7 @@ def apply_headings(path, pairs, new_tags):
 def carry_over(state):
     """The node. Reads state["input_path"] (the original, never changed) and changes state["working_pdf"] in place.
     It never raises: on any problem the file stays exactly as tag made it, and the report says so."""
-    return {"notes": [_carry_descriptions(state), _carry_headings(state)]}
+    return {"notes": [_carry_descriptions(state), _carry_headings(state), _carry_title_and_language(state)]}
 
 
 def _carry_descriptions(state):
@@ -328,3 +329,36 @@ def _carry_headings(state):
         note += (f" {len(skipped) + too_deep} skipped (no confident match, or the level would skip one,"
                  " which PDF/UA does not allow).")
     return note
+
+
+# ---------------------------------------------------------------- title and language (4c)
+
+def carry_title_and_language(original_path, new_path):
+    """Copy the original's /Lang and title onto the new file, but only where the new file has none and the
+    original's value is real (a valid language tag; a title that is not empty, generic or a file name).
+    Never overwrites anything. Returns a list of what was copied, e.g. ["language (en)", "title"]."""
+    with pikepdf.open(original_path) as pdf:
+        lang = str(pdf.Root.get("/Lang", "")).strip()
+        title = str(pdf.docinfo.get("/Title", "")).strip()
+    copied = []
+    with pikepdf.open(new_path, allow_overwriting_input=True) as pdf:
+        if is_valid_lang(lang) and not is_valid_lang(str(pdf.Root.get("/Lang", "")).strip()):
+            pdf.Root.Lang = pikepdf.String(lang)
+            copied.append(f"language ({lang})")
+        if not _title_is_missing(title) and _title_is_missing(str(pdf.docinfo.get("/Title", "")).strip()):
+            pdf.docinfo["/Title"] = pikepdf.String(title)
+            copied.append("title")
+        if copied:
+            pdf.save(new_path)
+    return copied
+
+
+def _carry_title_and_language(state):
+    """4c: title and language. Returns one note."""
+    try:
+        copied = carry_title_and_language(state["input_path"], state["working_pdf"])
+    except Exception as error:                                  # never stop a run
+        return f"The original's title and language could not be carried over ({error})."
+    if not copied:
+        return "Title and language: nothing to carry over (the new file already has them, or the original had none)."
+    return "Kept the original's " + " and ".join(copied) + "."
