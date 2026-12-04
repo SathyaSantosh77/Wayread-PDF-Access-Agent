@@ -1,3 +1,95 @@
+import math
+import re
+
+# A number as text: optional minus, then plain digits ("1234", "17.75") or digits in groups of three with commas
+# ("1,234", "1,234.5") or with single spaces ("140 994", common in charts). Nothing else: "1,23" or "12.345,6" could
+# mean two different numbers, so they are refused.
+_NUMBER = re.compile(r"^-?(\d+|\d{1,3}(,\d{3})+|\d{1,3}( \d{3})+)(\.\d+)?$")
+_CURRENCY = "$€£¥"
+
+
+# The only units the model may send, and how a sentence says them. Pie charts already say "%" for their slices.
+UNIT_WORDS = {"%": "percent", "$": "dollars", "€": "euros", "£": "pounds", "¥": "yen"}
+
+
+def parse_number_unit(value):
+    """Like parse_number, but also say which unit sign the text carried: "17.75%" -> (17.75, "%"),
+    "$1,234" -> (1234, "$"), "12" -> (12, None). (None, None) when it is not clearly a number. Never raises."""
+    if isinstance(value, bool):
+        return None, None
+    if isinstance(value, int):
+        return (value, None) if abs(value) < 1e300 else (None, None)     # a huge int would break float maths later
+    if isinstance(value, float):
+        return (value, None) if math.isfinite(value) else (None, None)
+    if not isinstance(value, str):
+        return None, None
+    text = value.replace(" ", " ").replace(" ", " ").strip().replace("−", "-")
+    unit = None
+    if text.endswith("%"):
+        text, unit = text[:-1].rstrip(), "%"
+    if text and text[0] in _CURRENCY:                            # ("" is in every string, so check it exists)
+        text, unit = text[1:].lstrip(), (None if unit else text[0])
+        if unit is None:                                          # both "$" and "%": not one clear unit
+            return None, None
+    elif len(text) > 1 and text[0] == "-" and text[1] in _CURRENCY:
+        if unit:
+            return None, None
+        text, unit = "-" + text[2:].lstrip(), text[1]
+    if not _NUMBER.match(text):
+        return None, None
+    number = float(text.replace(",", "").replace(" ", ""))
+    if not math.isfinite(number):
+        return None, None
+    return (int(number) if number.is_integer() and "." not in text else number), unit
+
+
+def parse_number(value):
+    """Turn one value from the chart model into a number, or None when it is not clearly a number.
+
+    Accepts 12, 12.5, "12", "17.75%", "1,234", "1,234.5", "140 994", "$1,234", "€12", "-3", "−3" (a typographic minus),
+    with spaces around it. Refuses booleans, "", "N/A", "12 kg", "1,23", "12.345,6", NaN, infinity. Never raises."""
+    return parse_number_unit(value)[0]
+
+
+def _numbers(values, units):
+    """All values as numbers, or the original list unchanged if even one cannot be read (so the writer's own
+    check refuses it and the chart keeps its honest placeholder). Unit signs found are added to `units`."""
+    if not isinstance(values, list):
+        return values
+    parsed = [parse_number_unit(value) for value in values]
+    if any(number is None for number, _unit in parsed):
+        return values
+    units.update(unit for _number, unit in parsed if unit)
+    return [number for number, _unit in parsed]
+
+
+def _with_numbers(data):
+    """A copy of the model's answer where numbers written as text ("17.75%", "1,234") are real numbers, and
+    data["unit"] is ONE unit sign from UNIT_WORDS or None. Raises ValueError (= the honest placeholder) when the
+    values carry different units, or a unit that disagrees with the model's "unit" field."""
+    data = dict(data)
+    found = set()
+    if isinstance(data.get("values"), list):                    # bar, pie, donut
+        data["values"] = _numbers(data["values"], found)
+    if isinstance(data.get("series"), list):                    # line: one list of values per line
+        data["series"] = [dict(line, values=_numbers(line.get("values"), found)) if isinstance(line, dict) else line
+                          for line in data["series"]]
+    if isinstance(data.get("points"), list):                    # scatter: [x, y] pairs
+        data["points"] = [_numbers(point, found) if isinstance(point, list) else point for point in data["points"]]
+    stated = data.get("unit")
+    stated = stated.strip() if isinstance(stated, str) and stated.strip() in UNIT_WORDS else None   # anything else: ignored
+    if len(found) > 1 or (stated and found and found != {stated}):
+        raise ValueError("the values carry different units, so the numbers cannot be read with confidence")
+    data["unit"] = stated or (found.pop() if found else None)
+    return data
+
+
+def _amount(number, data):
+    """A number as a sentence says it, with the chart's unit: "17.75 percent", "1234 dollars", or just "12"."""
+    unit = data.get("unit")
+    return f"{_show(number)} {UNIT_WORDS[unit]}" if unit in UNIT_WORDS else _show(number)
+
+
 def _opener(name, data):
     """"Bar chart titled X." or just "Bar chart." when there is no title (or it was left out as a repeat)."""
     title = str(data.get("title") or "").strip()
@@ -38,15 +130,15 @@ def describe_bar(data):
         _opener("Bar chart", data),
         f"The horizontal axis is {data['x_label']}. The vertical axis is {data['y_label']}.",
     ]
-    bars = [f"{name} is {_show(value)}" for name, value in zip(categories, values)]
+    bars = [f"{name} is {_amount(value, data)}" for name, value in zip(categories, values)]
     count = len(bars)
     parts.append(f"There {'is 1 bar' if count == 1 else f'are {count} bars'}: " + ", ".join(bars) + ".")
 
     # 3. highest and lowest only make sense with at least two bars
     if count > 1:
         top, bottom = max(values), min(values)
-        parts.append(f"The highest is {' and '.join(_names_at(data, top))} at {_show(top)}.")
-        parts.append(f"The lowest is {' and '.join(_names_at(data, bottom))} at {_show(bottom)}.")
+        parts.append(f"The highest is {' and '.join(_names_at(data, top))} at {_amount(top, data)}.")
+        parts.append(f"The lowest is {' and '.join(_names_at(data, bottom))} at {_amount(bottom, data)}.")
 
     return " ".join(parts)
 
@@ -79,9 +171,9 @@ def describe_line(data):
         top_at = " and ".join(c for c, v in zip(categories, values) if v == top)
         bottom_at = " and ".join(c for c, v in zip(categories, values) if v == bottom)
         sentences.append(
-            f"{s['name']} starts at {_show(values[0])} in {categories[0]} and ends at {_show(values[-1])} in {categories[-1]}. "
-            f"Its highest point is {_show(top)} in {top_at}. "
-            f"Its lowest point is {_show(bottom)} in {bottom_at}."
+            f"{s['name']} starts at {_amount(values[0], data)} in {categories[0]} and ends at {_amount(values[-1], data)} in {categories[-1]}. "
+            f"Its highest point is {_amount(top, data)} in {top_at}. "
+            f"Its lowest point is {_amount(bottom, data)} in {bottom_at}."
         )
     parts.append(" ".join(sentences))
     return " ".join(parts)
@@ -150,7 +242,7 @@ def describe_scatter(data):
     parts = [
         _opener("Scatter plot", data),
         f"The horizontal axis is {data['x_label']}, from {_show(min(xs))} to {_show(max(xs))}.",
-        f"The vertical axis is {data['y_label']}, from {_show(min(ys))} to {_show(max(ys))}.",
+        f"The vertical axis is {data['y_label']}, from {_amount(min(ys), data)} to {_amount(max(ys), data)}.",
         f"There {'is 1 point' if count == 1 else f'are {count} points'}.",
     ]
  
@@ -237,6 +329,10 @@ def describe(data, page_text=None):
     kind = str(data.get("type", "")).lower()
     if kind not in writers:
         raise ValueError(f"there is no description writer for chart type {kind!r}")
+    if kind != "table":                                         # tables keep their text cells as they are
+        data = _with_numbers(data)                              # may raise ValueError: mixed units
+    if kind in ("pie", "donut"):
+        data = dict(data, unit=None)                            # a pie already says each slice as a % of the total
     if data.get("title") and _already_on_the_page(data["title"], page_text):
         data = dict(data, title="")
     return writers[kind](data)
