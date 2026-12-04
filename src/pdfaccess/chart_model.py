@@ -18,24 +18,38 @@ class BadModelAnswer(Exception):
     """The model answered, but not with usable chart data."""
 
 
+# The shape of every answer. Ollama turns this schema into a grammar, so the model cannot answer in any other
+# shape: every value comes as a {label, value} pair, which means "5 labels but 4 values" cannot happen.
+_TEXT = {"type": "string"}
+_VALUE = {"type": ["number", "string"]}                  # 17.75 or "17.75%": describe.py reads both
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "type": {"type": "string", "enum": ["bar", "line", "pie", "donut", "scatter", "table", "unknown"]},
+        "title": _TEXT,
+        "x_label": _TEXT,
+        "y_label": _TEXT,
+        "unit": {"type": "string", "enum": ["", "%", "$", "€", "£", "¥"]},
+        "series": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"name": _TEXT, "points": {"type": "array", "items": {
+                "type": "object", "properties": {"label": _TEXT, "value": _VALUE}, "required": ["label", "value"]}}},
+            "required": ["name", "points"]}},
+        "scatter_points": {"type": "array", "items": {
+            "type": "object", "properties": {"x": _VALUE, "y": _VALUE}, "required": ["x", "y"]}},
+    },
+    "required": ["type", "title", "x_label", "y_label", "unit", "series"],
+}
+
 PROMPT = (
-    "Look at this chart or table image. Reply with JSON only, no sentences. "
-    'Use {"type": "bar" | "line" | "pie" | "donut" | "scatter" | "table" | "other", "title": ..., ...} '
-    "with the fields for that type: bar needs x_label, y_label, categories, values; "
-    "line needs x_label, y_label, categories, series (each with name and values); "
-    "pie and donut need labels and values; scatter needs x_label, y_label, points ([x, y] pairs); "
-    "table needs columns (the header text of each column, left to right, including a first column of row names) "
-    'and rows (a list of rows, each a list with exactly one text per column, "" for an empty cell). '
-    "A row is one horizontal band between two horizontal lines. All text and labels inside one box belong "
-    'to that one cell, joined with a space (for example "DNA" above "Replication" in the same box is one cell, '
-    '"DNA Replication"). If a cell holds a symbol other than an arrow, write it in square brackets in the place '
-    'where it appears, for example "[tick]"; say what it looks like, '
-    "never what it means. Do not write arrows inside cells. Instead add arrows: a list with one entry for "
-    'each arrow, {"from": the text where the arrow starts, "to": the text where it points}, copying the '
-    "words exactly as they appear in the table. Leave arrows out if there are none. Row names go in the first column, never in a later one. "
-    "Copy only text and numbers that are visible. Never guess a number. "
-    'If the values are shown with "%", "$", "€", "£" or "¥", add "unit" with that one sign; otherwise leave it out. '
-    'If it is not one of these chart types, reply {"type": "other"}.'
+    "Read the data in this chart image and reply with JSON only, never sentences. "
+    "type: the kind of chart; table for a picture of a table; unknown for anything else. "
+    'title, x_label, y_label: the title and axis titles printed on the chart, or "". '
+    'unit: the sign printed with the values, or "". '
+    "series: one entry per bar colour or line, named as in the legend (\"\" if there is no legend), "
+    "with one point per bar or per point on the line, in the order they appear: label is the text that names it "
+    "on the axis, value is its number. For a scatter plot, put each dot in scatter_points instead. "
+    "Copy only text and numbers that are visible. Never guess a number."
 )
 
 
@@ -52,7 +66,7 @@ def ask_chart_data(image_bytes, model="qwen2.5vl:7b", host="http://localhost:114
     body = {
         "model": model,
         "stream": False,
-        "format": "json",
+        "format": SCHEMA,
         "options": {"temperature": 0},
         "messages": [{"role": "user", "content": PROMPT, "images": [image_text]}],
     }
@@ -97,4 +111,107 @@ def ask_chart_data(image_bytes, model="qwen2.5vl:7b", host="http://localhost:114
         raise BadModelAnswer("The model did not reply with JSON data.") from error
     if not isinstance(data, dict) or "type" not in data:
         raise BadModelAnswer("The model's answer was not a chart-data object with a type.")
+    return to_writer_shape(data)
+
+
+def _clean(text):
+    """A label or name as plain text: None becomes "", spaces around it go."""
+    return "" if text is None else str(text).strip()
+
+
+def _series_lists(series):
+    """[(name, [labels], [values])] for every series that has at least one point. Points that are not
+    {label, value} objects are skipped here; their series then has fewer points, which the checks below see."""
+    found = []
+    for entry in series:
+        if not isinstance(entry, dict) or not isinstance(entry.get("points"), list):
+            continue
+        points = [p for p in entry["points"] if isinstance(p, dict)]
+        if points:
+            found.append((_clean(entry.get("name")), [_clean(p.get("label")) for p in points],
+                          [p.get("value") for p in points]))
+    return found
+
+
+def _one_point_each(found):
+    """The model sometimes puts every slice or bar in its own series: [("UK", ["UK"], [26]), ("Spain", ["Spain"],
+    [11])]. When EVERY series has exactly one point and all their labels are different, that is one series of
+    bars or slices, so join them. (Same labels, e.g. two series that both say "2019", stay a grouped bar.)"""
+    if len(found) < 2 or any(len(labels) != 1 for _name, labels, _values in found):
+        return found
+    labels = [labels[0] for _name, labels, _values in found]
+    if len({label.casefold() for label in labels}) != len(labels):
+        return found
+    return [("", labels, [values[0] for _name, _labels, values in found])]
+
+
+def _line_up(found):
+    """One list of categories for every series, and each series' values in that order.
+
+    Same labels in the same order: kept as they are. Same labels in another order: reordered. Labels that
+    differ between series: the union of labels, with None where a series has no value. None is not a number,
+    so describe.py refuses the chart and it keeps its honest placeholder instead of a wrong sentence."""
+    labels = [labels for _name, labels, _values in found]
+    if all(each == labels[0] for each in labels):
+        return labels[0], [values for _name, _labels, values in found]
+    keys = [[label.casefold() for label in each] for each in labels]
+    if any(len(set(k)) != len(k) for k in keys):                 # a label twice in one series: no safe way to match
+        return labels[0], [[None] for _ in found]
+    categories, seen = [], set()
+    for each in labels:
+        for label in each:
+            if label.casefold() not in seen:
+                seen.add(label.casefold())
+                categories.append(label)
+    lined = []
+    for (_name, each, values) in found:
+        by_label = {label.casefold(): value for label, value in zip(each, values)}
+        lined.append([by_label.get(c.casefold()) for c in categories])
+    return categories, lined
+
+
+def to_writer_shape(answer):
+    """Turn an answer in SCHEMA's shape into the shape describe.py writes from. Never raises.
+
+    bar, one series -> categories + values      bar, 2+ series -> categories + series [{name, values}]
+    line            -> categories + series      pie, donut     -> labels + values (one series only)
+    scatter         -> points [[x, y], ...]     unknown        -> "other"
+    An answer without a "series" list (an older shape, or another model) is returned unchanged."""
+    if not isinstance(answer, dict):
+        return answer
+    data = {key: value for key, value in answer.items() if key not in ("series", "scatter_points")}
+    kind = str(answer.get("type", "")).strip().lower()
+    data["type"] = "other" if kind == "unknown" else kind
+    if isinstance(answer.get("unit"), str) and not answer["unit"].strip():
+        data.pop("unit")                                         # "" means: no unit sign
+    if kind == "scatter":
+        dots = answer.get("scatter_points")
+        if isinstance(dots, list):
+            data["points"] = [[d.get("x"), d.get("y")] if isinstance(d, dict) else d for d in dots]
+            return data
+    series = answer.get("series")
+    legacy = isinstance(series, list) and series and not any(isinstance(s, dict) and "points" in s for s in series)
+    if not isinstance(series, list) or legacy:
+        return answer                                            # not our shape: leave it to describe.py's checks
+    found = _series_lists(series)
+    found = _one_point_each(found)
+    if kind in ("pie", "donut"):
+        if len(found) == 1:
+            data["labels"], data["values"] = found[0][1], found[0][2]
+        else:                                                    # no slices, or two pies in one picture
+            data["labels"], data["values"] = [], []
+        return data
+    if not found:
+        data["categories"], data["values"] = [], []
+        return data
+    categories, lined = _line_up(found)
+    data["categories"] = categories
+    if kind == "bar" and len(found) == 1:
+        data["values"] = lined[0]
+        return data
+    names = [name for name, _labels, _values in found]
+    if len(found) == 1 and not names[0]:
+        names = [_clean(answer.get("y_label")) or "The line"]
+    names = [name or f"Series {number}" for number, name in enumerate(names, start=1)]
+    data["series"] = [{"name": name, "values": values} for name, values in zip(names, lined)]
     return data
