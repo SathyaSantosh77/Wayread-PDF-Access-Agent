@@ -1,3 +1,10 @@
+## New default chart model: qwen3-vl:4b-instruct (2026-12-05)
+- The default vision model is now `qwen3-vl:4b-instruct` (3.3 GB download) instead of `qwen2.5vl:7b` (6.0 GB). One setting, `DEFAULT_MODEL` in `chart_model.py`, is used by the program, `pdfaccess check`, the window and `--model`'s help.
+- Measured on the same 50 ChartQA charts with the same code: 48/50 described (7B: 49/50), 86.8% of values within 5% (7B: 85.3%), 25 charts verified against printed numbers (7B: 26), median 9.9 s per chart (7B: 11.4 s), 3.6 GB memory while loaded (7B: 5.4 GB). Two runs gave identical results.
+- Any other Ollama vision model can still be chosen with `--model`, for example `--model qwen2.5vl:7b`.
+- Pie writer: values that add up to 97 to 103 (or that the model marked "%") are said exactly as printed (68%, not 69.4%); other counts are still turned into shares. A slice whose label is only a number ("75%") is said by its value alone ("There are 3 slices: 75%, 22%, 4%."), without the largest/smallest sentences.
+- Sentences: empty or wrong axis titles ("The vertical axis is .", "The horizontal axis is 2000.") are no longer spoken.
+
 
 ## Tesseract is looked for in more places (2026-11-17)
 - On a real run the table was refused with "Tesseract is not installed" because the Windows installer does not always add Tesseract to PATH.

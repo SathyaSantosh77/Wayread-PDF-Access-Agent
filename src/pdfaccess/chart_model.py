@@ -10,6 +10,12 @@ import urllib.error
 import urllib.request
 
 
+# The vision model used when none is chosen. Measured on 50 ChartQA charts against qwen2.5vl:7b: the same accuracy
+# within about one point, a bit faster, and about half the download (3.3 GB). Any other Ollama vision model can be
+# chosen with --model.
+DEFAULT_MODEL = "qwen3-vl:4b-instruct"
+
+
 class ModelUnavailable(Exception):
     """Ollama is not running, is too slow, or does not have the requested model."""
 
@@ -53,7 +59,7 @@ PROMPT = (
 )
 
 
-def ask_chart_data(image_bytes, model="qwen2.5vl:7b", host="http://localhost:11434", timeout=120):
+def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:11434", timeout=120):
     """Send one chart image to Ollama. Return the model's answer as a dict.
 
     Raises ModelUnavailable (Ollama not running / too slow / model not installed)

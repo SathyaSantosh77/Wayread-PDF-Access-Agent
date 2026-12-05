@@ -54,7 +54,7 @@ NODES = {
     "describe_charts": ("Describe charts", "Desktop app only (needs a local AI model)",
                         "A local vision model reads only the chart type and its numbers; Wayread's own code writes the "
                         "sentence. If anything is unclear, the honest placeholder stays.",
-                        "Real chart descriptions, without the AI inventing words.", "Ollama, qwen2.5vl (off in this demo)"),
+                        "Real chart descriptions, without the AI inventing words.", "Ollama, qwen3-vl (off in this demo)"),
     "report": ("Report", "Saves the copy and says what happened",
                "Saves the repaired copy and a plain-language report: what was fixed, and what still needs a person.",
                "No silent failures.", ""),

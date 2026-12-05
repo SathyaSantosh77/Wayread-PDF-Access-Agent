@@ -19,7 +19,7 @@ class AgentState(TypedDict, total=False):
     lang: Optional[str]          # None means detect it
     max_attempts: int
     describe: bool               # False turns the chart-description step off
-    model: str                   # vision model name for Ollama (default: qwen2.5vl:7b)
+    model: str                   # vision model name for Ollama (default: qwen3-vl:4b-instruct)
     ollama_host: str             # where Ollama listens (default: http://localhost:11434)
     # progress
     working_pdf: str

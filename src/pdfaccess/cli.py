@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 from . import launcher
+from .chart_model import DEFAULT_MODEL
 from .graph import build_graph
 
 
@@ -97,7 +98,7 @@ def _build_parser():
     fix.add_argument("--lang", help="document language, for example en-US or fr (default: detect)")
     fix.add_argument("--max-attempts", type=int, default=3)
     fix.add_argument("--no-describe", action="store_true", help="skip the AI chart descriptions (no Ollama needed)")
-    fix.add_argument("--model", help="vision model name in Ollama (default: qwen2.5vl:7b)")
+    fix.add_argument("--model", help=f"vision model name in Ollama (default: {DEFAULT_MODEL})")
     fix.add_argument("--host", help="where Ollama listens (default: http://localhost:11434)")
     fix.add_argument("--message-box", action="store_true", help="show the result in a message box (used by the right-click item)")
     batch = sub.add_parser("batch", help="repair every PDF in a folder and measure the results")

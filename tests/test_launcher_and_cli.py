@@ -1,6 +1,7 @@
 
 
 from pdfaccess import cli, launcher
+from pdfaccess.chart_model import DEFAULT_MODEL
 
 
 class FakeWinreg:
@@ -81,13 +82,13 @@ def test_setup_report_says_what_is_missing(monkeypatch):
 
 def test_setup_report_notices_a_missing_model(monkeypatch):
     monkeypatch.setattr(launcher, "ollama_models", lambda host: ["llama3:latest"])
-    items = launcher.setup_report(model="qwen2.5vl:7b")
-    assert "ollama pull qwen2.5vl:7b" in items[-1][1]
+    items = launcher.setup_report()
+    assert f"ollama pull {DEFAULT_MODEL}" in items[-1][1]
 
 
 def test_setup_report_is_happy_when_the_model_is_there(monkeypatch):
-    monkeypatch.setattr(launcher, "ollama_models", lambda host: ["qwen2.5vl:7b"])
-    assert launcher.setup_report(model="qwen2.5vl:7b")[-1][0] is True
+    monkeypatch.setattr(launcher, "ollama_models", lambda host: [DEFAULT_MODEL])
+    assert launcher.setup_report()[-1][0] is True
 
 
 def test_summary_of_a_clean_run():
@@ -185,8 +186,10 @@ def test_model_ready_needs_ollama_and_the_model(monkeypatch):
     assert launcher.model_ready() is False
     monkeypatch.setattr(launcher, "ollama_models", lambda host: ["llama3:latest"])
     assert launcher.model_ready() is False
-    monkeypatch.setattr(launcher, "ollama_models", lambda host: ["qwen2.5vl:7b"])
+    monkeypatch.setattr(launcher, "ollama_models", lambda host: [DEFAULT_MODEL])
     assert launcher.model_ready() is True
+    monkeypatch.setattr(launcher, "ollama_models", lambda host: ["qwen2.5vl:7b"])   # the old default is not enough
+    assert launcher.model_ready() is False
 
 
 def test_summary_says_not_checked_when_nothing_is_known_to_be_wrong(monkeypatch):
