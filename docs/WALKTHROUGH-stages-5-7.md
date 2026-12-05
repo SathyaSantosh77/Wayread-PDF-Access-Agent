@@ -66,7 +66,7 @@ This is the "published success table" promise. It only means something when you 
 ## What is still open (needs you)
 
 1. Run `python -m pytest tests -q` on your PC. Tests that need Java, veraPDF, OCRmyPDF or Tesseract are skipped when those are missing.
-2. Install Ollama, run `ollama pull qwen2.5vl:7b`, and try `pdfaccess fix some-pdf-with-a-chart.pdf`. I could only test with a fake Ollama server.
+2. Install Ollama, run `ollama pull qwen3-vl:4b-instruct`, and try `pdfaccess fix some-pdf-with-a-chart.pdf`. I could only test with a fake Ollama server.
 3. Try `pdfaccess install-right-click` and right-click a PDF.
 4. Collect about 100 real course PDFs (your own courses, or openly licensed lecture notes) and run `pdfaccess batch <folder>`. That table is the portfolio centrepiece.
 5. Known weak spots to expect: PDFs with fonts that are not embedded fail veraPDF (the check reports it, the agent cannot fix it), complex tables, charts that are drawn rather than pictures, and slow model runs on a CPU-only laptop.

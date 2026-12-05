@@ -93,6 +93,28 @@ def _amount(number, data):
     return f"{_show(number)} {UNIT_WORDS[unit]}" if unit in UNIT_WORDS else _show(number)
 
 
+def _axis_label(text, data):
+    """An axis title worth saying, or "" when there is none. A title that is only a number ("2000") or the same as
+    one of the categories is a tick or a label the model copied by mistake, so it is left out too."""
+    text = str(text or "").strip()
+    if not text or parse_number(text) is not None:
+        return ""
+    if text.casefold() in {str(c).strip().casefold() for c in data.get("categories") or []}:
+        return ""
+    return text
+
+
+def _axes(data):
+    """"The horizontal axis is X. The vertical axis is Y." with each half only when that axis has a real title."""
+    x, y = _axis_label(data.get("x_label"), data), _axis_label(data.get("y_label"), data)
+    return " ".join(([f"The horizontal axis is {x}."] if x else []) + ([f"The vertical axis is {y}."] if y else []))
+
+
+def _axis_range(which, label, low, high):
+    """Scatter plots: "The horizontal axis is Year, from 1 to 9." or, without a title, "... goes from 1 to 9."."""
+    return f"The {which} axis is {label}, from {low} to {high}." if label else f"The {which} axis goes from {low} to {high}."
+
+
 def _opener(name, data):
     """"Bar chart titled X." or just "Bar chart." when there is no title (or it was left out as a repeat)."""
     title = str(data.get("title") or "").strip()
@@ -150,7 +172,7 @@ def describe_grouped_bar(data):
 
     parts = [
         _opener("Bar chart", data),
-        f"The horizontal axis is {data['x_label']}. The vertical axis is {data['y_label']}.",
+        _axes(data),
         f"There {'is 1 group' if len(categories) == 1 else f'are {len(categories)} groups'} "
         f"and {len(series)} series: {_join(names)}.",
     ]
@@ -163,7 +185,7 @@ def describe_grouped_bar(data):
     for word, target in (("highest", max(v for _n, _g, v in every)), ("lowest", min(v for _n, _g, v in every))):
         where = _join([f"{name} in {group}" for name, group, value in every if value == target])
         parts.append(f"The {word} is {where} at {_amount(target, data)}.")
-    return " ".join(parts)
+    return " ".join(part for part in parts if part)
 
 
 def describe_bar(data):
@@ -182,7 +204,7 @@ def describe_bar(data):
     # 2. one sentence at a time
     parts = [
         _opener("Bar chart", data),
-        f"The horizontal axis is {data['x_label']}. The vertical axis is {data['y_label']}.",
+        _axes(data),
     ]
     bars = [f"{name} is {_amount(value, data)}" for name, value in zip(categories, values)]
     count = len(bars)
@@ -194,7 +216,7 @@ def describe_bar(data):
         parts.append(f"The highest is {' and '.join(_names_at(data, top))} at {_amount(top, data)}.")
         parts.append(f"The lowest is {' and '.join(_names_at(data, bottom))} at {_amount(bottom, data)}.")
 
-    return " ".join(parts)
+    return " ".join(part for part in parts if part)
 
 def describe_line(data):
 
@@ -208,7 +230,7 @@ def describe_line(data):
 
     parts = [
         _opener("Line chart", data),
-        f"The horizontal axis is {data['x_label']}. The vertical axis is {data['y_label']}.",
+        _axes(data),
     ]
 
     lines = len(data['series'])
@@ -230,7 +252,7 @@ def describe_line(data):
             f"Its lowest point is {_amount(bottom, data)} in {bottom_at}."
         )
     parts.append(" ".join(sentences))
-    return " ".join(parts)
+    return " ".join(part for part in parts if part)
 
 
 def describe_pie(data):
@@ -262,18 +284,27 @@ def describe_pie(data):
 
     parts = [_opener(f"{kind.capitalize()} chart", data)]
 
-    slice_texts = []
-    for label, value in zip(slices, values):
-        percent = value / total * 100
-        slice_texts.append(f"{label} is {_show(round(percent, 1))}%")
+    # Printed percentages are said exactly as printed (19%, 11%, 68% stay that, even though they add up to 98):
+    # the model said "%", or the values add up to about 100. Plain counts are turned into a share of the total.
+    printed = data.get("percent_printed") or 97 <= total <= 103
+
+    def share(value):
+        return value if printed else round(value / total * 100, 1)
+
+    # A label that is only a number ("75%", "58") is not a name: say that slice by its value alone.
+    unnamed = [parse_number(label) is not None for label in slices]
+    slice_texts = [f"{_show(share(value))}%" if no_name else f"{label} is {_show(share(value))}%"
+                   for label, value, no_name in zip(slices, values, unnamed)]
     parts.append(f"There are {len(slice_texts)} slices: " + ", ".join(slice_texts) + ".")
+    if any(unnamed):                                  # "the largest slice is 75% at 75%" would repeat a number as a name
+        return " ".join(part for part in parts if part)
 
     top, bottom = max(values), min(values)
     top_at = " and ".join(c for c, v in zip(slices, values) if v == top)
     bottom_at = " and ".join(c for c, v in zip(slices, values) if v == bottom)
-    parts.append(f"The largest slice is {top_at} at {_show(round(top / total * 100, 1))}%.")
-    parts.append(f"The smallest slice is {bottom_at} at {_show(round(bottom / total * 100, 1))}%.")
-    return " ".join(parts)
+    parts.append(f"The largest slice is {top_at} at {_show(share(top))}%.")
+    parts.append(f"The smallest slice is {bottom_at} at {_show(share(bottom))}%.")
+    return " ".join(part for part in parts if part)
 
 
 def describe_scatter(data):
@@ -295,14 +326,14 @@ def describe_scatter(data):
 
     parts = [
         _opener("Scatter plot", data),
-        f"The horizontal axis is {data['x_label']}, from {_show(min(xs))} to {_show(max(xs))}.",
-        f"The vertical axis is {data['y_label']}, from {_amount(min(ys), data)} to {_amount(max(ys), data)}.",
+        _axis_range("horizontal", _axis_label(data.get('x_label'), data), _show(min(xs)), _show(max(xs))),
+        _axis_range("vertical", _axis_label(data.get('y_label'), data), _amount(min(ys), data), _amount(max(ys), data)),
         f"There {'is 1 point' if count == 1 else f'are {count} points'}.",
     ]
  
     if count <= 12:
         parts.append("The points are " + ", ".join(f"({_show(x)}, {_show(y)})" for x, y in points) + ".")
-    return " ".join(parts)
+    return " ".join(part for part in parts if part)
 
 
 def _cell(value):
@@ -359,7 +390,7 @@ def describe_table(data):
 
     if len(rows) > 15 or len(columns) > 12:                 # too big to read out cell by cell
         parts.append("The table is too large to list here.")
-        return " ".join(parts)
+        return " ".join(part for part in parts if part)
     some_empty = False
     for number, row in enumerate(rows, start=1):
         filled = [(name or "unnamed", value) for name, value in zip(columns, row) if value]
@@ -369,7 +400,7 @@ def describe_table(data):
     if some_empty:
         parts.append("Cells that are not mentioned are empty.")
     parts.extend(_arrow_sentences(data.get("arrows"), columns + [c for row in rows for c in row]))
-    return " ".join(parts)
+    return " ".join(part for part in parts if part)
 
 
 def describe(data, page_text=None):
@@ -386,7 +417,8 @@ def describe(data, page_text=None):
     if kind != "table":                                         # tables keep their text cells as they are
         data = _with_numbers(data)                              # may raise ValueError: mixed units
     if kind in ("pie", "donut"):
-        data = dict(data, unit=None)                            # a pie already says each slice as a % of the total
+        # a pie says "%" itself, so no unit word; but remember whether the values were printed as percentages
+        data = dict(data, unit=None, percent_printed=data.get("unit") == "%")
     if data.get("title") and _already_on_the_page(data["title"], page_text):
         data = dict(data, title="")
     try:

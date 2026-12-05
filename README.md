@@ -116,7 +116,7 @@ Optional programs, each making it do more:
 |---|---|
 | veraPDF | checking the result against PDF/UA |
 | Tesseract, OCRmyPDF, Ghostscript | scanned pages and table pictures |
-| Ollama and a vision model, for example `qwen2.5vl:7b` | chart pictures |
+| Ollama and a vision model: `ollama pull qwen3-vl:4b-instruct` (3.3 GB; any other with `--model`) | chart pictures |
 
 A real structure tree from a repaired file (`pdfaccess tree`):
 
@@ -143,7 +143,7 @@ L  (page 1)
 | **Checking** | veraPDF 1.28 (PDF/UA-1) |
 | **Fonts** | fontTools; Liberation and DejaVu fonts shipped for embedding |
 | **OCR** | OCRmyPDF, Tesseract, Ghostscript |
-| **Chart model** | Ollama, `qwen2.5vl:7b` (local) |
+| **Chart model** | Ollama, `qwen3-vl:4b-instruct` (local) |
 | **Window** | wxPython, packaged with PyInstaller |
 | **Demo** | Gradio on a Hugging Face Space |
 | **Tests** | pytest |

@@ -17,9 +17,9 @@ def test_returns_the_models_answer_as_a_dict():
 
 def test_sends_the_image_base64_encoded_to_the_chosen_model():
     with FakeOllama(answer=json.dumps(GOOD)) as fake:
-        ask_chart_data(IMAGE, model="qwen2.5vl:3b", host=fake.url)
+        ask_chart_data(IMAGE, model="qwen2.5vl:7b", host=fake.url)
         request = fake.last_request
-    assert request["model"] == "qwen2.5vl:3b"
+    assert request["model"] == "qwen2.5vl:7b"
     assert request["messages"][0]["images"] == [base64.b64encode(IMAGE).decode()]
 
 

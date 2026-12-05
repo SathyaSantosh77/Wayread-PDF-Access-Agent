@@ -14,6 +14,8 @@ import subprocess
 import sys
 import urllib.request
 
+from .chart_model import DEFAULT_MODEL
+
 MENU_KEY = r"Software\Classes\SystemFileAssociations\.pdf\shell\pdfaccess"
 MENU_TEXT = "Make accessible"
 
@@ -76,7 +78,7 @@ def ollama_models(host="http://localhost:11434", timeout=3):
         return None
 
 
-def model_ready(model="qwen2.5vl:7b", host="http://localhost:11434"):
+def model_ready(model=DEFAULT_MODEL, host="http://localhost:11434"):
     """True when Ollama is running and the model is installed, so chart descriptions can be written."""
     models = ollama_models(host)
     if models is None:
@@ -97,7 +99,7 @@ def java_major_version(exe):
     return int(match.group(2) or 0) if major == 1 else major                          # old style: 1.8 means 8
 
 
-def setup_report(model="qwen2.5vl:7b", host="http://localhost:11434"):
+def setup_report(model=DEFAULT_MODEL, host="http://localhost:11434"):
     """Plain sentences about what is ready. Return a list of (ok, sentence)."""
     items = []
     tagger = shutil.which("opendataloader-pdf") or getattr(sys, "frozen", False)   # the packaged .exe carries its own copy

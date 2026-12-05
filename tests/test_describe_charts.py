@@ -100,8 +100,8 @@ def test_a_picture_paired_with_a_figure_gets_an_ai_labelled_description(tmp_path
 def test_the_chosen_model_and_host_are_passed_on(tmp_path, ask):
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     ask.answers = [BAR]
-    node.describe_charts(state_for(path, model="qwen2.5vl:3b", ollama_host="http://example:1"))
-    assert ask.options == {"model": "qwen2.5vl:3b", "host": "http://example:1"}
+    node.describe_charts(state_for(path, model="qwen2.5vl:7b", ollama_host="http://example:1"))
+    assert ask.options == {"model": "qwen2.5vl:7b", "host": "http://example:1"}
 
 
 def test_model_not_available_keeps_the_placeholder_and_stops_asking(tmp_path, ask):
