@@ -4,6 +4,8 @@ You asked for the rest of the project, so most of this code was written for you.
 
 ## The whole flow now
 
+> **Since this was written:** the graph now goes inspect -> **coverage**, and `route_after_coverage` sends a fully tagged file straight to solve (keep), others to ocr or tag. After tag, `route_after_tag` sends files that had tags before to **carry_over** (keeps image descriptions, heading levels, title and language), then solve. See `src/pdfaccess/graph.py`.
+
 ```
 inspect -> (ocr) -> tag -> metadata -> placeholders -> validate
         -> (repair loop back to metadata)  OR  describe_charts -> report

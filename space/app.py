@@ -32,16 +32,29 @@ NODES = {
                 "Copies the PDF to a work folder (the original is never changed), refuses password-protected files, "
                 "and finds the scanned pages, the pictures and the charts that are drawn with lines.",
                 "Every later step depends on knowing what is in the file.", "pypdf, pdfplumber"),
+    "coverage": ("Check existing tags", "Measures how well the file was already tagged",
+                 "Counts the tags the original already has on each page and asks the PDF/UA checker about their "
+                 "structure. The verdict is untagged, badly, partly or fully tagged. A fully tagged file keeps its own "
+                 "tags and skips Read scans, Tag and Carry over.",
+                 "Re-tagging a well-made file would throw away good work, such as the author's image descriptions.",
+                 "pikepdf, pdfplumber, veraPDF"),
     "ocr": ("Read scans (OCR)", "Only when some pages are pictures of text",
             "Turns pictures of text into real, selectable text.",
             "A screen reader cannot read a photo of words.", "OCRmyPDF, Tesseract"),
     "tag": ("Tag", "Builds the structure a screen reader navigates by",
-            "Adds headings, paragraphs, lists, tables and the reading order, as a new tag tree.",
+            "Adds headings, paragraphs, lists, tables and the reading order, as a new tag tree. Skipped when the "
+            "file was already fully tagged.",
             "Screen-reader users jump by heading, list and table; without tags a PDF is one wall of text.",
             "opendataloader-pdf (Java)"),
+    "carry_over": ("Carry over", "Keeps the original's good work when tags are rebuilt",
+                   "Runs only when the original had tags. Copies the original's real image descriptions onto the "
+                   "matching new pictures, keeps its heading levels, and keeps its title and language when they are "
+                   "valid.",
+                   "A real description written by the author is better than any placeholder.", "pikepdf, pdfplumber"),
     "solve": ("Solve", "Settings, pictures and the standard check, in one step",
               "1. Sets the language, the title and the reading settings.  "
-              "2. Gives every picture without a useful description an honest placeholder.  "
+              "2. Gives every picture without a real description an honest placeholder (a real one is never "
+              "replaced).  "
               "3. Checks the file against the PDF/UA accessibility standard.",
               "The settings alone fix most failing files; the check is an outside judge, not the agent's own opinion.",
               "veraPDF (PDF/UA-1)"),
@@ -59,12 +72,12 @@ NODES = {
                "Saves the repaired copy and a plain-language report: what was fixed, and what still needs a person.",
                "No silent failures.", ""),
 }
-ORDER = ["inspect", "ocr", "tag", "solve", "apply_fixers", "describe_charts", "report"]
+ORDER = ["inspect", "coverage", "ocr", "tag", "carry_over", "solve", "apply_fixers", "describe_charts", "report"]
 
 # ---------------------------------------------------------------- the agent graph as a picture
 
-_BOX = {"inspect": (20, 20), "ocr": (20, 92), "tag": (20, 164), "solve": (20, 236), "apply_fixers": (230, 236),
-        "describe_charts": (20, 308), "report": (20, 380)}
+_BOX = {"inspect": (60, 20), "coverage": (60, 92), "ocr": (290, 164), "tag": (60, 236), "carry_over": (290, 308),
+        "solve": (60, 380), "apply_fixers": (290, 380), "describe_charts": (60, 452), "report": (60, 524)}
 _W, _H = 180, 44
 
 
@@ -77,32 +90,38 @@ def graph_svg(active=None, done=()):
         return (f'<g class="wr-node wr-{state}"><rect x="{x}" y="{y}" width="{_W}" height="{_H}" rx="10"/>'
                 f'<text x="{x + _W / 2}" y="{y + _H / 2 + 5}" text-anchor="middle">{html.escape(label)}</text></g>')
 
-    def arrow(x1, y1, x2, y2, label=""):
-        text = f'<text class="wr-edge-label" x="{(x1 + x2) / 2 + 6}" y="{(y1 + y2) / 2 - 4}">{label}</text>' if label else ""
-        return f'<line class="wr-edge" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" marker-end="url(#wr-arrow)"/>{text}'
+    def arrow(x1, y1, x2, y2):
+        return f'<line class="wr-edge" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" marker-end="url(#wr-arrow)"/>'
 
-    cx = 20 + _W / 2
+    def path(d):
+        return f'<path class="wr-edge" d="{d}" marker-end="url(#wr-arrow)" fill="none"/>'
+
+    def label(x, y, text):
+        return f'<text class="wr-edge-label" x="{x}" y="{y}">{text}</text>'
+
     parts = [
-        arrow(cx, 64, cx, 92, "scanned pages"),
-        '<path class="wr-edge" d="M 200 42 H 214 V 186 H 200" marker-end="url(#wr-arrow)" fill="none"/>',
-        '<text class="wr-edge-label" x="220" y="118">no scans</text>',
-        arrow(cx, 136, cx, 164),
-        arrow(cx, 208, cx, 236),
-        arrow(200, 250, 230, 250, ""),
-        '<path class="wr-edge" d="M 320 280 V 296 H 140 V 280" marker-end="url(#wr-arrow)" fill="none"/>',
-        '<text class="wr-edge-label" x="214" y="214">repair (up to 3 rounds)</text>',
-        '<text class="wr-edge-label" x="232" y="312">check again</text>',
-        arrow(60, 280, 60, 308, ""),
-        '<text class="wr-edge-label" x="66" y="300">done</text>',
-        arrow(cx, 352, cx, 380),
+        arrow(150, 64, 150, 92),                                   # inspect -> coverage
+        arrow(150, 136, 150, 236), label(156, 200, "needs tags"),  # coverage -> tag
+        path("M 240 114 H 380 V 164"), label(250, 106, "scanned pages"),        # coverage -> ocr
+        path("M 330 208 V 222 H 200 V 236"),                       # ocr -> tag
+        path("M 60 114 H 30 V 402 H 60"), label(36, 160, "fully tagged: keep"),  # coverage -> solve
+        path("M 240 258 H 380 V 308"), label(250, 252, "had tags"),             # tag -> carry over
+        arrow(150, 280, 150, 380), label(156, 330, "no tags before"),          # tag -> solve
+        path("M 380 352 V 366 H 200 V 380"),                       # carry over -> solve
+        arrow(240, 396, 290, 396), label(244, 390, "repair"),      # solve -> repair
+        path("M 380 424 V 440 H 200 V 424"), label(250, 470, "check again (up to 3 rounds)"),
+        arrow(100, 424, 100, 452), label(106, 446, "done"),        # solve -> describe charts
+        arrow(150, 496, 150, 524),                                 # describe charts -> report
     ]
     parts += [box(name) for name in ORDER]
-    summary = ("The agent's steps: Inspect, then Read scans when there are scanned pages, then Tag, then Solve. "
+    summary = ("The agent's steps: Inspect, then Check existing tags. A fully tagged file keeps its own tags and goes "
+               "straight to Solve. Otherwise Read scans runs when there are scanned pages, then Tag. If the original "
+               "had tags, Carry over keeps its image descriptions, heading levels, title and language. Then Solve. "
                "If the check finds something it can fix, Repair runs and Solve checks again, up to three rounds. "
                "Then Describe charts (desktop app only) and Report.")
     return f"""
 <figure class="wr-graph">
-  <svg viewBox="0 0 430 440" role="img" aria-label="{html.escape(summary)}">
+  <svg viewBox="0 0 500 590" role="img" aria-label="{html.escape(summary)}">
     <defs><marker id="wr-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" class="wr-arrowhead"/></marker></defs>
     {''.join(parts)}
@@ -136,12 +155,15 @@ INTRO = f"""
   <ul class="wr-points">
     <li><strong>Adds structure</strong>: headings, reading order, lists, tables, language and title.
     <span>Assistive tools navigate by this structure. Without it, text can only be read straight through, often in the wrong order.</span></li>
+    <li><strong>Keeps good work already in the file.</strong>
+    <span>A well-tagged file is not re-tagged, and a real image description is never replaced by a placeholder.</span></li>
     <li><strong>Reads scanned pages.</strong>
     <span>A scan is only a picture. Until its words become real text, nothing can read, search or copy them.</span></li>
     <li><strong>Turns pictures of tables into real tables.</strong>
     <span>A real table can be read cell by cell with its headers; a picture of one cannot.</span></li>
     <li><strong>Describes charts from their numbers</strong> (desktop app).
-    <span>A chart's message is its data. Reading out the values gives everyone the same facts, with nothing invented.</span></li>
+    <span>A chart's message is its data. Reading out the values gives everyone the same facts, with nothing invented.
+    The values are checked against the numbers printed on the chart; when they cannot be confirmed, the description says so.</span></li>
   </ul>
   <p class="wr-limits">Up to {MAX_MB} MB and {MAX_PAGES} pages.</p>
   <p><a class="wr-link" href="how-it-works">How the agent works →</a></p>
@@ -166,8 +188,12 @@ FLOW = """
     <thead><tr><th scope="col">Step</th><th scope="col">Reads</th><th scope="col">Writes</th></tr></thead>
     <tbody>
       <tr><td>Inspect</td><td>the uploaded file</td><td>working copy, page count, scanned pages, pictures, drawn charts</td></tr>
+      <tr><td>Check existing tags</td><td>the original file</td><td>how well it was already tagged: untagged, badly,
+        partly or fully</td></tr>
       <tr><td>Read scans</td><td>scanned pages</td><td>a copy with real text, pages that were read</td></tr>
       <tr><td>Tag</td><td>working copy</td><td>a new copy with the tag tree</td></tr>
+      <tr><td>Carry over</td><td>the original file, the new copy</td><td>the original's image descriptions, heading levels,
+        title and language, copied onto the new tags</td></tr>
       <tr><td>Solve</td><td>working copy, rules to fix</td><td>language and title notes, placeholders left, PDF/UA result,
         failing rules and which of them can be fixed, attempt count</td></tr>
       <tr><td>Repair</td><td>failing rules that have a fixer</td><td>a repaired copy (backed up first), what was fixed</td></tr>
@@ -175,8 +201,10 @@ FLOW = """
       <tr><td>Report</td><td>the whole record</td><td>the repaired PDF and the report, next to the original</td></tr>
     </tbody>
   </table>
-  <p><strong>Decisions:</strong> after Inspect, scanned pages go to Read scans first. After Solve, the agent repairs
-  only while something fixable is left, at most 3 rounds, and stops early if a round fixes nothing new.</p>
+  <p><strong>Decisions:</strong> after Check existing tags, a fully tagged file keeps its own tags and goes straight to
+  Solve; otherwise scanned pages go to Read scans first, then Tag. After Tag, a file that had tags before goes to
+  Carry over. After Solve, the agent repairs only while something fixable is left, at most 3 rounds, and stops early
+  if a round fixes nothing new.</p>
 </section>
 """
 

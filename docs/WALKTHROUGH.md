@@ -37,6 +37,8 @@ Interview: *Why a reducer on notes only?* Because every node contributes to it, 
 
 Imports each node function, then defines two routing functions and the builder.
 
+> **Since this was written:** the graph now goes inspect -> **coverage**, and `route_after_coverage` sends a fully tagged file straight to solve (keep), others to ocr or tag. After tag, `route_after_tag` sends files that had tags before to **carry_over** (keeps image descriptions, heading levels, title and language), then solve. See `src/pdfaccess/graph.py`.
+
 **`route_after_inspect` (line 20).** Returns the *name of the next node*. Scanned pages exist, go to `ocr`. Otherwise go straight to `tag`.
 
 **`route_after_validate` (lines 24-33).** Returns `"repair"` or `"report"`. Three stop conditions, checked in order:
