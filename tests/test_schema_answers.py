@@ -128,11 +128,11 @@ def test_series_with_different_categories_are_refused():
         sentence(raw)
 
 
-def test_a_line_series_with_a_missing_point_is_refused():
+def test_a_line_series_with_a_missing_point_is_described_over_its_own_points():
+    # changed with "lines with gaps": a line that stops early is described, not refused (bars stay strict)
     raw = answer("line", [{"name": "A", "points": points(("2019", 1), ("2020", 2))},
                           {"name": "B", "points": points(("2019", 3))}])
-    with pytest.raises(ValueError):
-        sentence(raw)
+    assert "B has one point: 3 in 2019." in sentence(raw)
 
 
 def test_two_series_with_the_same_name_are_refused():

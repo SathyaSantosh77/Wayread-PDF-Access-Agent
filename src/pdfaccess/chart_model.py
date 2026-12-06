@@ -9,6 +9,8 @@ import json
 import urllib.error
 import urllib.request
 
+from .describe import parse_number
+
 
 # The vision model used when none is chosen. Measured on 50 ChartQA charts against qwen2.5vl:7b: the same accuracy
 # within about one point, a bit faster, and about half the download (3.3 GB). Any other Ollama vision model can be
@@ -146,9 +148,28 @@ def _one_point_each(found):
     if len(found) < 2 or any(len(labels) != 1 for _name, labels, _values in found):
         return found
     labels = [labels[0] for _name, labels, _values in found]
+    names = [name for name, _labels, _values in found]
+    # Pies are often answered as {name: "Good", points: [{label: "75%", value: 75}]}: the slice's name is the series
+    # name and the label is only its printed number. Then the names are the real slice names.
+    values = [values[0] for _name, _labels, values in found]
+    if all(_is_own_value(label, value) for label, value in zip(labels, values)) and _distinct_words(names):
+        labels = names
     if len({label.casefold() for label in labels}) != len(labels):
         return found
-    return [("", labels, [values[0] for _name, _labels, values in found])]
+    return [("", labels, values)]
+
+
+def _is_own_value(label, value):
+    """True when a label is only the point's own number printed ("75%" for 75), not a real name or a year."""
+    number, other = parse_number(label), parse_number(value)
+    return number is not None and other is not None and abs(number - other) <= 0.5
+
+
+def _distinct_words(names):
+    """True when every name is real text (not empty, not just a number) and no two are the same."""
+    if not all(name and parse_number(name) is None for name in names):
+        return False
+    return len({name.casefold() for name in names}) == len(names)
 
 
 def _line_up(found):
