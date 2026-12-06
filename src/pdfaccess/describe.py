@@ -59,8 +59,10 @@ def _numbers(values, units):
     check refuses it and the chart keeps its honest placeholder). Unit signs found are added to `units`."""
     if not isinstance(values, list):
         return values
-    parsed = [parse_number_unit(value) for value in values]
-    if any(number is None for number, _unit in parsed):
+    # None means "this line has no point here" (a line that starts late or stops early); it is kept as None and
+    # only the line writer accepts it. Any other value that cannot be read leaves the list unchanged.
+    parsed = [(None, None) if value is None else parse_number_unit(value) for value in values]
+    if any(number is None and value is not None for (number, _unit), value in zip(parsed, values)):
         return values
     units.update(unit for _number, unit in parsed if unit)
     return [number for number, _unit in parsed]
@@ -96,7 +98,7 @@ def _amount(number, data):
 def _axis_label(text, data):
     """An axis title worth saying, or "" when there is none. A title that is only a number ("2000") or the same as
     one of the categories is a tick or a label the model copied by mistake, so it is left out too."""
-    text = str(text or "").strip()
+    text = str(text or "").strip().rstrip(".").strip()           # the sentence adds its own full stop
     if not text or parse_number(text) is not None:
         return ""
     if text.casefold() in {str(c).strip().casefold() for c in data.get("categories") or []}:
@@ -219,35 +221,49 @@ def describe_bar(data):
     return " ".join(part for part in parts if part)
 
 def describe_line(data):
+    """Line chart: every line's start, end, highest and lowest point.
 
-    if not data['series'] or not data['categories']:
+    A line may have gaps (None) when it starts late or stops early, as long as at least one line has a value for
+    every category, so the categories are known to be real positions on the axis. Each line is then described over
+    the points it has: "Romania has one point: 2.2 percent in 2009." """
+    categories, series = data['categories'], data['series']
+    if not series or not categories:
         raise ValueError("a line chart needs categories and at least one line")
-    for s in data['series']:
-        if len(s['values']) != len(data['categories']):
+    for s in series:
+        if len(s['values']) != len(categories):
             raise ValueError("every line needs exactly one value per category")
-        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in s['values']):
+        if not all(v is None or _is_number(v) for v in s['values']):
             raise ValueError("every value must be a number")
+        if all(v is None for v in s['values']):
+            raise ValueError("a line has no points")
+    if not any(all(_is_number(v) for v in s['values']) for s in series):
+        raise ValueError("no line has a value for every category, so the categories cannot be trusted")
 
     parts = [
         _opener("Line chart", data),
         _axes(data),
     ]
 
-    lines = len(data['series'])
-    points = len(data['categories'])
+    lines = len(series)
+    points = len(categories)
     verb = "is" if lines == 1 else "are"
     line_word = "line" if lines == 1 else "lines"
     point_word = "point" if points == 1 else "points"
     parts.append(f"There {verb} {lines} {line_word} and {points} {point_word}.")
     sentences = []
-    for s in data['series']:
-        values = s['values']
-        categories = data['categories']
+    for s in series:
+        present = [(c, v) for c, v in zip(categories, s['values']) if v is not None]
+        if len(present) == 1:
+            (only_at, only), = present
+            sentences.append(f"{s['name']} has one point: {_amount(only, data)} in {only_at}.")
+            continue
+        values = [v for _c, v in present]
         top, bottom = max(values), min(values)
-        top_at = " and ".join(c for c, v in zip(categories, values) if v == top)
-        bottom_at = " and ".join(c for c, v in zip(categories, values) if v == bottom)
+        top_at = " and ".join(c for c, v in present if v == top)
+        bottom_at = " and ".join(c for c, v in present if v == bottom)
+        (first_at, first), (last_at, last) = present[0], present[-1]
         sentences.append(
-            f"{s['name']} starts at {_amount(values[0], data)} in {categories[0]} and ends at {_amount(values[-1], data)} in {categories[-1]}. "
+            f"{s['name']} starts at {_amount(first, data)} in {first_at} and ends at {_amount(last, data)} in {last_at}. "
             f"Its highest point is {_amount(top, data)} in {top_at}. "
             f"Its lowest point is {_amount(bottom, data)} in {bottom_at}."
         )
