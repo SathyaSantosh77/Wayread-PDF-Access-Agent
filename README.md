@@ -14,8 +14,6 @@
 
 Wayread is a free tool that runs on your own computer and makes PDFs easier to use for people who use screen readers. It adds the structure a screen reader needs (headings, reading order, real tables, the document's language and title), reads scanned pages with OCR, and describes charts with a small local model. It always writes a new file and never changes the original, and its report lists plainly anything that still needs a person.
 
-> A blind student opens a course PDF and hears a wall of text with no headings, no tables and "image 3" for every chart. Wayread repairs the file, checks its own work, and tells you plainly what still needs a person.
-
 **[Try the demo](https://huggingface.co/spaces/Sathya77/PDF-Access-Agent)** (quick fixes only; chart descriptions need a local model)
 
 ---
