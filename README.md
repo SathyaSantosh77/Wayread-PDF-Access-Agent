@@ -1,8 +1,18 @@
 # Wayread
 
-![CI](https://github.com/SathyaSantosh77/pdf-access-agent/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/actions/workflows/ci.yml)
+[![Deploy Space](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/actions/workflows/deploy-space.yml/badge.svg)](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/actions/workflows/deploy-space.yml)
+[![Release](https://img.shields.io/github/v/release/SathyaSantosh77/Wayread-PDF-Access-Agent)](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/releases/latest)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.13-blue?logo=python&logoColor=white)](pyproject.toml)
+[![Platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/releases/latest)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-D7FF64?logo=ruff&logoColor=black)](https://github.com/astral-sh/ruff)
+[![Demo](https://img.shields.io/badge/demo-Hugging%20Face%20Space-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/spaces/Sathya77/PDF-Access-Agent)
+[![Last commit](https://img.shields.io/github/last-commit/SathyaSantosh77/Wayread-PDF-Access-Agent)](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/commits/main)
+[![Issues](https://img.shields.io/github/issues/SathyaSantosh77/Wayread-PDF-Access-Agent)](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/issues)
 
 **Make any PDF readable with a screen reader. Free, local, and honest about what it could not fix.**
+
+Wayread is a free tool that runs on your own computer and makes PDFs easier to use for people who use screen readers. It adds the structure a screen reader needs (headings, reading order, real tables, the document's language and title), reads scanned pages with OCR, and describes charts with a small local model. It always writes a new file and never changes the original, and its report lists plainly anything that still needs a person.
 
 > A blind student opens a course PDF and hears a wall of text with no headings, no tables and "image 3" for every chart. Wayread repairs the file, checks its own work, and tells you plainly what still needs a person.
 
@@ -32,37 +42,6 @@ It is built around one person: a **blind or low-vision student** who opens a cou
 | A table that is only a picture | Read by code from its ruling lines and written back as a real, invisible table |
 | Fonts missing or with no text mapping, so text is read as wrong letters | Embeds free look-alike fonts and writes the missing Unicode maps |
 | Dozens of small standard-rule failures | One small repair per rule, each with an automatic undo |
-
----
-
-## Results
-
-Measured on **29 openly licensed PDFs** (MIT OpenCourseWare, Government of Canada, Statistics Canada) with veraPDF 1.28.2, OCR on, no chart model. The PDFs are not in this repository; see `sample-pdfs/SOURCES.md`. Measured 2026-11-24 in a Linux test environment; your Windows PC may differ slightly.
-
-| Category | Result |
-|---|---|
-| Document language set | 29 of 29 |
-| Document title shown | 29 of 29 |
-| Tagged | 29 of 29 |
-| Headings found | 25 of 29 (three scans and one worksheet have none) |
-| Tables with header cells | 10 of 10 files that contain tables (37 tables) |
-| Pictures with alt text (real or an honest placeholder) | 1038 of 1038 |
-| Scanned pages read with OCR | 36 of 36 |
-| **Whole file passes PDF/UA-1** | **24 of 29** |
-
-How the last row grew, one kind of repair at a time: **4, then 5, then 17, then 21, then 24** files out of 29.
-
-**Charts.** Measured on 50 charts from the public ChartQA test set (bar, line and pie) with the default model `qwen3-vl:4b-instruct`, 2026-12-05:
-
-| Category | Result |
-|---|---|
-| Charts described (the rest keep an honest placeholder) | 48 of 50 |
-| Values within 5% of the true data table | 584 of 673 (86.8%) |
-| Charts whose values were all found printed on the chart ("verified") | 25 (97.4% of their values right) |
-| Time per chart | about 10 s (median 9.9 s) |
-| Two runs | identical results |
-
-50 charts is a small sample. A chart that cannot be verified still gets its description, ending with "These values are estimates read from the picture and may be a little off."
 
 ---
 
@@ -98,19 +77,6 @@ Exit codes: 0 = passed with nothing left for a person, 2 = partly fixed, 1 = err
 
 ---
 
-## Related work
-
-This is not the first open-source PDF remediator, and the plain pipeline (tag, set language, validate with veraPDF, local model for alt text) is not new.
-
-- **pdf-a11y** and **accesspdf**: free, local tools that tag PDFs and draft alt text with local vision models.
-- **NVDA add-ons** such as AI Content Describer and Vision Assistant Pro describe an image on demand. They speak to one user and do not change the file.
-- **Commercial services** (for example CommonLook, Equidox, Grackle) fix files for institutions at a cost.
-- **OpenDataLoader PDF** does the tagging step in Wayread. Wayread builds on it.
-
-What is different, in the tools reviewed: chart descriptions built from extracted data and written by code, tables read by code, a repair loop with one small fixer per standard rule and an undo for each, honest placeholders, a blind student as the person who runs it, and a published results table. Details and sources: `docs/related-work-and-novelty.md`.
-
----
-
 ## Getting started
 
 **Windows app:** download the zip from the [latest release](../../releases/latest), unzip the whole folder, and run PDFAccess.exe. Java 21 must be installed.
@@ -118,8 +84,8 @@ What is different, in the tools reviewed: chart descriptions built from extracte
 You need Python 3.10+ and Java 11 or newer (Temurin 21 works; Java 8 does not).
 
 ```bash
-git clone https://github.com/SathyaSantosh77/pdf-access-agent.git
-cd pdf-access-agent
+git clone https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent.git
+cd Wayread-PDF-Access-Agent
 pip install -r requirements.txt        # or: pip install -e ".[gui]" for the window
 
 python -m pdfaccess check              # shows what is installed
@@ -185,7 +151,7 @@ src/pdfaccess/
   chart_check.py         # checks the model's numbers against numbers printed on the chart
   table_grid.py, table_layer.py   # tables read from pictures, written back as real tables
 tests/                   # unit tests that build their own small PDFs
-docs/                    # walkthroughs, change log, related work
+docs/                    # walkthroughs and change log
 ```
 
 ---
@@ -198,9 +164,3 @@ python -m pytest -q
 ```
 
 Tests that need outside programs are skipped when those are missing. The same tests run on every push (see `.github/workflows/ci.yml`).
-
----
-
-## License
-
-MIT. See `LICENSE`. Third-party tools keep their own licences.
