@@ -10,7 +10,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/SathyaSantosh77/Wayread-PDF-Access-Agent)](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/commits/main)
 [![Issues](https://img.shields.io/github/issues/SathyaSantosh77/Wayread-PDF-Access-Agent)](https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent/issues)
 
-**Make any PDF readable with a screen reader. Free, local, and honest about what it could not fix.**
+**Make any PDF readable with a screen reader. Free, and it runs on your own computer.**
 
 Wayread is a free tool that runs on your own computer and makes PDFs easier to use for people who use screen readers. It adds the structure a screen reader needs (headings, reading order, real tables, the document's language and title), reads scanned pages with OCR, and describes charts with a small local model. It always writes a new file and never changes the original, and its report lists plainly anything that still needs a person.
 
@@ -22,7 +22,7 @@ Wayread is a free tool that runs on your own computer and makes PDFs easier to u
 
 ## What is this?
 
-Wayread (command name `pdfaccess`) is an agent built with LangGraph. It takes a PDF, adds the structure a screen reader needs, checks the result against the PDF/UA-1 standard with veraPDF, repairs what it can, and tries again.
+Wayread is an agent built with LangGraph. It takes a PDF, adds the structure a screen reader needs, checks the result against the PDF/UA-1 standard with veraPDF, repairs what it can, and tries again.
 
 It is built around one person: a **blind or low-vision student** who opens a course PDF with a screen reader such as NVDA. Every message it shows can be read by a screen reader, and it works from the keyboard.
 
