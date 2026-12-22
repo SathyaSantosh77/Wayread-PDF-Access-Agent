@@ -157,6 +157,49 @@ def test_one_bad_picture_does_not_stop_the_good_one(tmp_path, ask):
     assert result["placeholders_pending"] == 1
 
 
+def test_an_unexpected_error_on_one_picture_skips_only_that_picture(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    ask.answers = [BAR, BAR]                               # the model is only reached for pictures 1 and 3
+    real_crop, crops = node.crop_image, []
+
+    def crop(pdf_path, picture):
+        crops.append(picture["page"])
+        if picture["page"] == 2:
+            raise OSError("cannot identify image file")
+        return real_crop(pdf_path, picture)
+    monkeypatch.setattr(node, "crop_image", crop)
+    result = node.describe_charts(state_for(path))
+    assert crops == [1, 2, 3]                              # the error on page 2 did not stop page 3
+    assert ask.calls == 2
+    assert alts(path) == [describe(dict(BAR, verified=None)), PLACEHOLDER.format(2), describe(dict(BAR, verified=None))]
+    assert result["placeholders_pending"] == 1
+
+
+def test_an_error_while_writing_the_description_keeps_the_placeholder_and_goes_on(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [2], [1, 1])
+    ask.answers = [BAR, BAR]
+    real_write, writes = node.set_figure_description, []
+
+    def write(pdf_path, objgen, sentence, **kwargs):
+        writes.append(objgen)
+        if len(writes) == 1:
+            raise ValueError("broken structure element")
+        return real_write(pdf_path, objgen, sentence, **kwargs)
+    monkeypatch.setattr(node, "set_figure_description", write)
+    result = node.describe_charts(state_for(path))
+    assert len(writes) == 2                                # the second picture was still written
+    assert alts(path) == [PLACEHOLDER.format(1), describe(dict(BAR, verified=None))]
+    assert result["placeholders_pending"] == 1
+
+
+def test_model_not_available_after_a_good_picture_still_stops_the_rest(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    ask.answers = [BAR, ModelUnavailable("not running"), BAR]
+    result = node.describe_charts(state_for(path))
+    assert ask.calls == 2                                  # picture 3 was never sent to the model
+    assert alts(path) == [describe(dict(BAR, verified=None)), PLACEHOLDER.format(2), PLACEHOLDER.format(3)]
+    assert "agent:chart-model-unavailable" in ids(result)
+
 def test_old_chart_issues_are_replaced_not_repeated(tmp_path, ask):
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     ask.answers = [{"type": "other"}]
