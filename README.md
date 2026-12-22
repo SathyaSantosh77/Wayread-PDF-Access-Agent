@@ -12,7 +12,7 @@
 
 **Make any PDF readable with a screen reader. Free, and it runs on your own computer.**
 
-Wayread is a free tool that runs on your own computer and makes PDFs easier to use for people who use screen readers. It adds the structure a screen reader needs (headings, reading order, real tables, the document's language and title), reads scanned pages with OCR, and describes charts with a small local model. It always writes a new file and never changes the original, and its report lists plainly anything that still needs a person.
+Wayread is a free tool that runs on your own computer and makes PDFs easier to use for people who use screen readers. It adds the structure a screen reader needs (headings, reading order, real tables, the document's language and title), reads scanned pages with OCR, and describes charts with a small local model. It always writes a new file and never changes the original, and its report lists plainly anything that still needs a person. A chart it could not describe is listed with a short error id, kept in a small local database (see [Error database](#error-database-sqlite)).
 
 **[Try the demo](https://huggingface.co/spaces/Sathya77/PDF-Access-Agent)** (quick fixes only; chart descriptions need a local model)
 
@@ -72,6 +72,25 @@ Exit codes: 0 = passed with nothing left for a person, 2 = partly fixed, 1 = err
 3. **No silent failures.** Every skip appears in the report. A repair that damages the file is undone, and so is a chart description that fails halfway through being saved.
 4. **Fixers do not invent anything.** A fixer fills a gap from information already in the file (its encoding, its font tables). If it cannot work out the real character, it leaves the code out rather than guess.
 5. **Good work in the original is kept.** A well-tagged file is not re-tagged, and a real image description is never replaced by a placeholder.
+6. **Failures are counted, not hidden, and nothing private is kept.** Every chart failure gets an id in a local database that stores only ids, steps, error types, counts and dates. A problem with the database never stops a run.
+
+---
+
+## Error database (SQLite)
+
+When a chart cannot be described, Wayread notes which of the six chart steps failed (cutting the picture out, asking the model, checking the numbers, writing the sentence, adding the table layer, saving) and the type of error. Each kind of failure gets a short id, numbered by step: CH-1xx for the first step, CH-2xx for the second, and so on. The same failure always gets the same id, so the report says, for example, "page 2 (while cutting the picture out of the page, CH-101)". Ids are numbered on each computer, so the same id on two computers can mean different failures.
+
+**Why it is useful:** the counts show which failures happen most often, so they can be fixed first, and an id gives a short, exact name to mention when reporting a problem. A `solutions` table can record repairs for each id, but Wayread does not apply them automatically yet.
+
+**How it works:** a small SQLite database. SQLite is built into Python, so there is nothing to install. Three tables:
+
+| Table | Holds |
+|---|---|
+| `steps` | the six chart steps and the first id of each group (101, 201, ... 601) |
+| `errors` | one row per kind of failure: id, step, error type, how many times it was seen, first and last time |
+| `solutions` | repairs linked to an error id, in the order to try them |
+
+**Privacy:** it stores only ids, steps, error types, counts and dates, never document text or file paths, and the file never leaves your computer. It is kept next to the window's settings (`%APPDATA%\PDFAccess\errors.db` on Windows, `~/.config/PDFAccess/errors.db` elsewhere); set `WAYREAD_ERRORS_DB` to use another file. Deleting the file is safe: a new, empty one is made the next time it is needed. If the database cannot be used, the chart is still reported, just without an id, and the run goes on.
 
 ---
 
@@ -130,6 +149,7 @@ L  (page 1)
 | **Chart model** | Ollama, `qwen3-vl:4b-instruct` (local) |
 | **Window** | wxPython, packaged with PyInstaller |
 | **Demo** | Gradio on a Hugging Face Space |
+| **Error database** | SQLite (Python's built-in sqlite3) |
 | **Tests** | pytest |
 
 ---
@@ -151,6 +171,7 @@ src/pdfaccess/
   chart_check.py         # checks the model's numbers against numbers printed on the chart
   table_grid.py, table_layer.py   # tables read from pictures, written back as real tables
   batch.py               # runs a whole folder and counts the results
+  errors_db.py           # the local error database: ids for failed charts and their repairs
 tests/                   # unit tests that build their own small PDFs
 docs/                    # walkthroughs and change log
 ```
@@ -164,4 +185,4 @@ pip install pytest reportlab
 python -m pytest -q
 ```
 
-Tests that need outside programs are skipped when those are missing. The same tests run on every push (see `.github/workflows/ci.yml`).
+Tests that need outside programs are skipped when those are missing. Tests never touch your real error database: they use one in memory or in a temporary folder. The same tests run on every push (see `.github/workflows/ci.yml`).
