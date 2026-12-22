@@ -1,0 +1,69 @@
+import sqlite3
+
+import pytest
+
+from pdfaccess.errors_db import STEPS, ErrorsDB
+
+
+@pytest.fixture
+def db():
+    database = ErrorsDB(":memory:")                        # lives in memory only: tests leave no files
+    yield database
+    database.close()
+
+
+def test_the_steps_and_errors_tables_are_created(db):
+    tables = [name for (name,) in db.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    assert "steps" in tables and "errors" in tables
+
+
+def test_the_six_steps_are_added_once_even_when_the_file_is_opened_again(tmp_path):
+    path = str(tmp_path / "errors.db")
+    ErrorsDB(path).close()
+    db = ErrorsDB(path)
+    assert db.conn.execute("SELECT step, name, first_id FROM steps ORDER BY step").fetchall() == STEPS
+    db.close()
+
+
+def test_foreign_keys_are_on_so_an_unknown_step_is_refused(db):
+    assert db.conn.execute("PRAGMA foreign_keys").fetchone() == (1,)
+    with pytest.raises(sqlite3.IntegrityError):
+        db.conn.execute("INSERT INTO errors (id, step, error_type) VALUES ('CH-901', 9, 'OSError')")
+
+
+def test_the_same_step_and_error_type_cannot_be_stored_twice(db):
+    db.conn.execute("INSERT INTO errors (id, step, error_type) VALUES ('CH-101', 1, 'OSError')")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.conn.execute("INSERT INTO errors (id, step, error_type) VALUES ('CH-102', 1, 'OSError')")
+
+
+def test_next_id_starts_each_step_at_its_own_group(db):
+    assert db.next_id(1) == "CH-101"
+    assert db.next_id(6) == "CH-601"
+
+
+def test_a_new_failure_gets_the_next_id_in_its_step(db):
+    assert db.get_or_create(2, "KeyError") == "CH-201"
+    assert db.get_or_create(2, "TimeoutError") == "CH-202"
+    assert db.get_or_create(5, "ValueError") == "CH-501"
+
+
+def test_the_same_failure_twice_gives_the_same_id_and_times_seen_2(db):
+    assert db.get_or_create(1, "OSError") == db.get_or_create(1, "OSError")
+    assert db.conn.execute("SELECT times_seen FROM errors WHERE id = 'CH-101'").fetchone() == (2,)
+
+
+def test_a_new_failure_gets_its_first_and_last_seen_times(db):
+    db.get_or_create(1, "OSError")
+    first_seen, last_seen = db.conn.execute("SELECT first_seen, last_seen FROM errors").fetchone()
+    assert first_seen and last_seen
+
+
+def test_errors_are_still_there_after_closing_and_opening_the_file(tmp_path):
+    path = str(tmp_path / "errors.db")
+    db = ErrorsDB(path)
+    db.get_or_create(3, "IndexError")
+    db.close()
+    db = ErrorsDB(path)
+    assert db.conn.execute("SELECT id, times_seen FROM errors").fetchall() == [("CH-301", 1)]
+    db.close()
