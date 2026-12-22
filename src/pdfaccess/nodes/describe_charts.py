@@ -7,6 +7,8 @@ For each picture that can be safely paired with a Figure label:
 Anything that goes wrong for a picture leaves its honest placeholder in place and adds a line to the report.
 Nothing is ever guessed: no safe pairing, no description.
 """
+import re
+
 from ..chart_check import verify_chart
 from ..chart_model import BadModelAnswer, ModelUnavailable, ask_chart_data
 from ..describe import _already_on_the_page, describe
@@ -28,6 +30,11 @@ STEP_CHECK = 3         # read a table ourselves, or check a chart's numbers agai
 STEP_DESCRIBE = 4      # read the page text and write the sentence
 STEP_TABLE_LAYER = 5   # tables only: give the screen reader a real table
 STEP_WRITE = 6         # save the sentence into the Figure
+STEP_NAMES = {STEP_CROP: "cutting the picture out of the page", STEP_MODEL: "reading the chart with the model",
+              STEP_CHECK: "checking the values", STEP_DESCRIBE: "writing the sentence",
+              STEP_TABLE_LAYER: "adding the real table", STEP_WRITE: "saving the description"}
+# Windows (C:\...) or Unix (/home/.../...) paths inside an error message: they can hold the user's name.
+FILE_PATH = re.compile(r"[A-Za-z]:[\\/][^\s'\"]*|/(?:[^\s/'\"]+/)+[^\s'\"]*")
 
 
 def _n(count, one, many):
@@ -40,6 +47,14 @@ def _pages(pages):
 
 def _issue(issue_id, description, count):
     return {"id": issue_id, "source": "agent", "fixable": False, "count": count, "description": description}
+
+
+def _short(error):
+    """The error's own text, for the developer only: file paths hidden, at most 200 characters. Never raises."""
+    try:
+        return FILE_PATH.sub("<file>", str(error))[:200]
+    except Exception:
+        return "(no description)"
 
 
 def _page_text(path, page, cache):
@@ -78,6 +93,7 @@ def describe_charts(state):
     real_tables = 0                                  # table pictures turned into real tables
     layer_failed = []                                # (page, reason): described in words instead
     notes_per_chart = []                             # one line per described chart: verified or estimated
+    failed_charts = []                               # (page, step, error type, description): failed in one of the six steps
     unavailable = None
     for picture, figure in pairs:
         try:
@@ -116,7 +132,7 @@ def describe_charts(state):
                     described += 1
                     continue
                 layer_failed.append((picture["page"], why))
-            step = STEP_WRITE  # noqa: F841 - read by the per-picture error catch (W004)
+            step = STEP_WRITE
             set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
             described += 1
             if "verified" in data:
@@ -129,9 +145,10 @@ def describe_charts(state):
         except BadModelAnswer:
             not_read.append(picture["page"])
             continue
-        except Exception:
-            # Anything else that goes wrong for this picture (any of the six steps): keep its placeholder
-            # and go on with the next picture. Recording what failed comes next (W004).
+        except Exception as error:
+            # Anything else that goes wrong for this picture (any of the six steps): keep its placeholder,
+            # write down where and what failed, and go on with the next picture.
+            failed_charts.append((picture["page"], step, type(error).__name__, _short(error)))
             continue
 
     # rebuild every chart issue from what is true now, so running twice never lists one twice
@@ -154,6 +171,12 @@ def describe_charts(state):
                              f"The model's answer for {_n(len(not_read), 'picture', 'pictures')} was unusable, so "
                              f"{'it keeps' if len(not_read) == 1 else 'they keep'} a placeholder. Pages: {_pages(not_read)}.",
                              len(not_read)))
+    if failed_charts:
+        where = ", ".join(f"page {page} (while {STEP_NAMES[step]})" for page, step, _, _ in failed_charts)
+        issues.append(_issue("agent:chart-failed",
+                             f"{_n(len(failed_charts), 'picture', 'pictures')} could not be described because of an "
+                             f"unexpected error, so {'it keeps' if len(failed_charts) == 1 else 'they keep'} a "
+                             f"placeholder: {where}.", len(failed_charts)))
     if table_unclear:
         for page, reason in table_unclear:
             issues.append(_issue(f"agent:chart-table-unclear-{page}",
@@ -188,4 +211,4 @@ def describe_charts(state):
                          f"numbers printed on it; {_n(estimated, 'chart says', 'charts say')} its values are estimates.")
             notes.extend(notes_per_chart)
     return {"placeholders_pending": remaining, "agent_issues": issues, "notes": notes,
-            "charts_described": described, **validator}
+            "charts_described": described, "failed_charts": failed_charts, **validator}
