@@ -7,7 +7,9 @@ For each picture that can be safely paired with a Figure label:
 Anything that goes wrong for a picture leaves its honest placeholder in place and adds a line to the report.
 Nothing is ever guessed: no safe pairing, no description.
 """
+import os
 import re
+import shutil
 
 from ..chart_check import verify_chart
 from ..chart_model import BadModelAnswer, ModelUnavailable, ask_chart_data
@@ -95,7 +97,11 @@ def describe_charts(state):
     notes_per_chart = []                             # one line per described chart: verified or estimated
     failed_charts = []                               # (page, step, error type, description): failed in one of the six steps
     unavailable = None
+    # A safety copy of the PDF, made just before a picture's first save (steps 5 and 6 write to the file in place).
+    # One name, overwritten for every picture, so there is never more than one copy.
+    backup = os.path.join(state.get("work_dir") or os.path.dirname(path), "before-chart.pdf")
     for picture, figure in pairs:
+        copied = False                               # True once THIS picture has made its safety copy
         try:
             step = STEP_CROP
             image = crop_image(path, picture)
@@ -122,6 +128,8 @@ def describe_charts(state):
                 kind = str(data.get("type", "")).lower()
                 (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
                 continue
+            shutil.copyfile(path, backup)
+            copied = True
             if data.get("geometry"):
                 # A table we read ourselves: give the screen reader a real table (best), else the long description.
                 layered = dict(data, title="") if _already_on_the_page(data.get("title", ""), page_text) else data
@@ -149,6 +157,11 @@ def describe_charts(state):
             # Anything else that goes wrong for this picture (any of the six steps): keep its placeholder,
             # write down where and what failed, and go on with the next picture.
             failed_charts.append((picture["page"], step, type(error).__name__, _short(error)))
+            if copied:                               # a save may have broken the file halfway: put the copy back
+                try:
+                    shutil.copyfile(backup, path)
+                except Exception:
+                    pass                             # never let the undo itself stop the run
             continue
 
     # rebuild every chart issue from what is true now, so running twice never lists one twice
