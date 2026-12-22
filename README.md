@@ -12,7 +12,7 @@
 
 **Make any PDF readable with a screen reader. Free, and it runs on your own computer.**
 
-Wayread is a free tool that runs on your own computer and makes PDFs easier to use for people who use screen readers. It adds the structure a screen reader needs (headings, reading order, real tables, the document's language and title), reads scanned pages with OCR, and describes charts with a small local model. It always writes a new file and never changes the original, and its report lists plainly anything that still needs a person. A chart it could not describe is listed with a short error id, kept in a small local database (see [Error database](#error-database-sqlite)).
+Wayread makes PDFs easier to use for people who use screen readers. It adds the structure a screen reader needs (headings, reading order, real tables, the document's language and title), reads scanned pages with OCR, and describes charts with a small local model. It always writes a new file and never changes the original, and its report lists plainly anything that still needs a person. A chart it could not describe is listed with a short error id, kept in a small local database (see [Error database](#error-database-sqlite)).
 
 **[Try the demo](https://huggingface.co/spaces/Sathya77/PDF-Access-Agent)** (quick fixes only; chart descriptions need a local model)
 
@@ -20,7 +20,7 @@ Wayread is a free tool that runs on your own computer and makes PDFs easier to u
 
 ## What is this?
 
-Wayread is an agent built with LangGraph. It takes a PDF, adds the structure a screen reader needs, checks the result against the PDF/UA-1 standard with veraPDF, repairs what it can, and tries again.
+Wayread is an agent built with LangGraph. It takes a PDF, adds the structure a screen reader needs, checks the result against the PDF/UA-1 standard with veraPDF, repairs what it can, and tries again. Chart failures are recorded in a local SQLite database.
 
 It is built for people who use screen readers such as NVDA. Every message it shows can be read by a screen reader, and it works from the keyboard.
 
@@ -36,7 +36,7 @@ It is built for people who use screen readers such as NVDA. Every message it sho
 | Document language and title missing | Detects and sets them (the reader picks the right voice). A valid language set by the author is kept; it is only replaced when the text clearly reads as another language (at least 200 letters, at least 95% sure) |
 | Scanned pages are only pictures | Reads them with OCR (OCRmyPDF and Tesseract) |
 | Pictures announced as "image 3" | Replaces the fake text with "No description available yet" and lists it in the report. A real description is never replaced by a placeholder |
-| Charts with no description | A local vision model returns the chart type and numbers; our code writes the sentence, says units in words (percent, dollars, euros, pounds, yen) and checks the numbers against those printed on the chart |
+| Charts with no description | A local vision model returns the chart type and numbers; Wayread writes the sentence, says units in words (percent, dollars, euros, pounds, yen) and checks the numbers against those printed on the chart. A chart that cannot be described keeps its placeholder and gets an error id (such as CH-101) |
 | A table that is only a picture | Read by code from its ruling lines and written back as a real, invisible table |
 | Fonts missing or with no text mapping, so text is read as wrong letters | Embeds free look-alike fonts and writes the missing Unicode maps |
 | Dozens of small standard-rule failures | One small repair per rule, each with an automatic undo |
@@ -56,8 +56,7 @@ One LangGraph pipeline:
 7. **Placeholders:** clear placeholder text for pictures that have no real description.
 8. **Validate:** veraPDF checks PDF/UA-1.
 9. **Repair loop:** each failing rule that has a fixer is repaired, the result is checked again, and a repair that breaks the file is undone. The loop stops when nothing fixable is left or a round changes nothing.
-10. **Charts** (optional): a local model reads each chart's numbers, our code writes the sentence and checks the numbers against those printed on the chart. A chart that fails at any step keeps its placeholder and is listed in the report with an error id (such as CH-101), and the other charts still go on. The ids are kept in a small database on your own computer that holds only ids, steps, error types, counts and dates, never document text or file paths.
-11. **Report:** what was fixed and what needs a person.
+10. **Charts and report:** a local model reads each chart's numbers (optional), then the sentence is written and the numbers are checked against those printed on the chart. A chart that fails at any step keeps its placeholder and is listed in the report with an error id (such as CH-101), and the other charts still go on. Finally, the report lists what was fixed and what needs a person.
 
 Steps 6 to 8 run as one node (`solve`); steps 2 and 5 decide the path with two conditional edges (`route_after_coverage`, `route_after_tag`).
 
@@ -67,30 +66,61 @@ Exit codes: 0 = passed with nothing left for a person, 2 = partly fixed, 1 = err
 
 ## Design choices
 
-1. **The model never writes the final sentence.** For a chart, the local vision model only returns the chart type and the numbers, in a fixed JSON shape. Our code writes the sentence, with no trend or interpretation words. If the numbers fail a sanity check, the chart keeps its placeholder. The numbers are then checked against the numbers printed on the chart (Tesseract); when they cannot be confirmed, the description ends by saying the values are estimates.
+1. **The model never writes the final sentence.** For a chart, the local vision model only returns the chart type and the numbers, in a fixed JSON shape. Wayread writes the sentence, with no trend or interpretation words. If the numbers fail a sanity check, the chart keeps its placeholder. The numbers are then checked against those printed on the chart (Tesseract); when they cannot be confirmed, the description ends by saying the values are estimates.
 2. **Tables are read by code, not guessed.** A model only says "this picture is a table". The grid comes from the ruling lines and the words from Tesseract, so no word can be invented.
-3. **No silent failures.** Every skip appears in the report. A repair that damages the file is undone, and so is a chart description that fails halfway through being saved.
-4. **Fixers do not invent anything.** A fixer fills a gap from information already in the file (its encoding, its font tables). If it cannot work out the real character, it leaves the code out rather than guess.
+3. **No silent failures.** Every skip appears in the report. A repair that damages the file is undone, and so is a chart description that fails halfway through being saved. Every chart failure gets an id in the [error database](#error-database-sqlite), and a problem with the database never stops a run.
+4. **Fixers do not invent anything.** A fixer fills a gap from information already in the file (its encoding, its font tables). If it cannot work out the real character, it leaves the code out rather than guessing.
 5. **Good work in the original is kept.** A well-tagged file is not re-tagged, and a real image description is never replaced by a placeholder.
-6. **Failures are counted, not hidden, and nothing private is kept.** Every chart failure gets an id in a local database that stores only ids, steps, error types, counts and dates. A problem with the database never stops a run.
 
 ---
 
 ## Error database (SQLite)
 
-When a chart cannot be described, Wayread notes which of the six chart steps failed (cutting the picture out, asking the model, checking the numbers, writing the sentence, adding the table layer, saving) and the type of error. Each kind of failure gets a short id, numbered by step: CH-1xx for the first step, CH-2xx for the second, and so on. The same failure always gets the same id, so the report says, for example, "page 2 (while cutting the picture out of the page, CH-101)". Ids are numbered on each computer, so the same id on two computers can mean different failures.
+Wayread keeps a small SQLite database of the ways chart descriptions fail, so the most common failures can be found and fixed first, and each one has a short, exact name to quote when reporting a problem.
 
-**Why it is useful:** the counts show which failures happen most often, so they can be fixed first, and an id gives a short, exact name to mention when reporting a problem. A `solutions` table can record repairs for each id, but Wayread does not apply them automatically yet.
+**How a failure becomes an id:**
 
-**How it works:** a small SQLite database. SQLite is built into Python, so there is nothing to install. Three tables:
+1. A chart goes through six steps. If one of them raises an unexpected error, the chart keeps its placeholder and the other charts go on.
+2. Wayread looks up that step and the error's type (for example `OSError`) in the database.
+3. If this failure was seen before, its count goes up by one and its last-seen time is updated. If not, it gets the next free id in its step's group.
+4. The id is added to the report line, for example "page 2 (while cutting the picture out of the page, CH-101)".
 
-| Table | Holds |
+| Step | Ids |
 |---|---|
-| `steps` | the six chart steps and the first id of each group (101, 201, ... 601) |
-| `errors` | one row per kind of failure: id, step, error type, how many times it was seen, first and last time |
-| `solutions` | repairs linked to an error id, in the order to try them |
+| 1. cutting the picture out of the page | CH-101 to CH-199 |
+| 2. reading the chart with the model | CH-201 to CH-299 |
+| 3. checking the values | CH-301 to CH-399 |
+| 4. writing the sentence | CH-401 to CH-499 |
+| 5. adding the real table | CH-501 to CH-599 |
+| 6. saving the description | CH-601 to CH-699 |
 
-**Privacy:** it stores only ids, steps, error types, counts and dates, never document text or file paths, and the file never leaves your computer. It is kept next to the window's settings (`%APPDATA%\PDFAccess\errors.db` on Windows, `~/.config/PDFAccess/errors.db` elsewhere); set `WAYREAD_ERRORS_DB` to use another file. Deleting the file is safe: a new, empty one is made the next time it is needed. If the database cannot be used, the chart is still reported, just without an id, and the run goes on.
+Ids are numbered on each computer, so the same id on two computers can mean different failures.
+
+**Tables:**
+
+| Table | Columns |
+|---|---|
+| `steps` | `step` (1 to 6), `name`, `first_id` (101, 201, ... 601) |
+| `errors` | `id` (e.g. CH-101), `step`, `error_type`, `times_seen`, `first_seen`, `last_seen` |
+| `solutions` | `solution_id`, `error_id`, `position` (the order to try them), `repair`, `max_tries`, `user_message` |
+
+Solutions are added by hand for now; Wayread does not apply them automatically yet.
+
+**Why it is built this way:**
+
+- Only the step and the error's type are stored, never the error's message, which can hold document text or a file path.
+- Each step and error type pair is unique, so one kind of failure always keeps one id.
+- Foreign keys are on, so an error must belong to a real step and a solution to a real error.
+- The database is opened only when a chart fails, and closed straight after.
+- If it cannot be used (missing folder rights, a locked or damaged file), the chart is still reported without an id and the run goes on.
+
+**Where it is kept:** next to the window's settings: `%APPDATA%\PDFAccess\errors.db` on Windows, `~/.config/PDFAccess/errors.db` elsewhere. Set `WAYREAD_ERRORS_DB` to use another file. It never leaves your computer, and deleting it is safe: a new, empty one is made the next time a chart fails.
+
+**To see the errors, most frequent first** (needs Wayread installed with pip, and at least one failed chart so the file exists):
+
+```bash
+python -c "from pdfaccess.errors_db import ErrorsDB, default_path; db = ErrorsDB(default_path()); [print(*row) for row in db.conn.execute('SELECT id, error_type, times_seen, last_seen FROM errors ORDER BY times_seen DESC')]"
+```
 
 ---
 
@@ -105,12 +135,12 @@ git clone https://github.com/SathyaSantosh77/Wayread-PDF-Access-Agent.git
 cd Wayread-PDF-Access-Agent
 pip install -r requirements.txt        # or: pip install -e ".[gui]" for the window
 
-python -m pdfaccess check              # shows what is installed
+python -m pdfaccess check              # show what is installed
 python -m pdfaccess fix "file.pdf"     # repair one file
 python -m pdfaccess batch "folder"     # repair every PDF in a folder and measure the results
 python -m pdfaccess gui                # the window
 python -m pdfaccess tree "file (accessible).pdf"   # print the structure tree
-python -m pdfaccess install-right-click   # adds "Make accessible" to the right-click menu (Windows)
+python -m pdfaccess install-right-click   # add "Make accessible" to the right-click menu (Windows)
 ```
 
 Optional programs, each making it do more:
@@ -120,6 +150,8 @@ Optional programs, each making it do more:
 | veraPDF | checking the result against PDF/UA |
 | Tesseract, OCRmyPDF, Ghostscript | scanned pages and table pictures |
 | Ollama and a vision model: `ollama pull qwen3-vl:4b-instruct` (3.3 GB; any other with `--model`) | chart pictures |
+
+The error database needs nothing extra (SQLite is part of Python). To keep it somewhere else, set `WAYREAD_ERRORS_DB` to a file path before running.
 
 A real structure tree from a repaired file (`pdfaccess tree`):
 
