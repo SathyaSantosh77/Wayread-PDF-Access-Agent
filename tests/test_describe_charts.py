@@ -173,6 +173,9 @@ def test_an_unexpected_error_on_one_picture_skips_only_that_picture(tmp_path, as
     assert ask.calls == 2
     assert alts(path) == [describe(dict(BAR, verified=None)), PLACEHOLDER.format(2), describe(dict(BAR, verified=None))]
     assert result["placeholders_pending"] == 1
+    assert result["failed_charts"] == [(2, node.STEP_CROP, "OSError", "cannot identify image file")]
+    failed = [i for i in result["agent_issues"] if i["id"] == "agent:chart-failed"]
+    assert failed and "page 2" in failed[0]["description"]
 
 
 def test_an_error_while_writing_the_description_keeps_the_placeholder_and_goes_on(tmp_path, ask, monkeypatch):
@@ -190,6 +193,29 @@ def test_an_error_while_writing_the_description_keeps_the_placeholder_and_goes_o
     assert len(writes) == 2                                # the second picture was still written
     assert alts(path) == [PLACEHOLDER.format(1), describe(dict(BAR, verified=None))]
     assert result["placeholders_pending"] == 1
+    assert [(page, step, kind) for page, step, kind, _ in result["failed_charts"]] == [(1, node.STEP_WRITE, "ValueError")]
+
+
+def test_a_failure_message_is_stored_without_file_paths_and_never_shown_to_the_user(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    message = "cannot open C:\\Users\\someone\\lecture.pdf " + "x" * 300
+
+    def crop(pdf_path, picture):
+        raise OSError(message)
+    monkeypatch.setattr(node, "crop_image", crop)
+    result = node.describe_charts(state_for(path))
+    [(page, step, kind, description)] = result["failed_charts"]
+    assert description.startswith("cannot open <file> ") and len(description) == 200
+    assert "someone" not in description
+    spoken = " ".join(i["description"] for i in result["agent_issues"]) + " ".join(result["notes"])
+    assert "someone" not in spoken and "cannot open" not in spoken and "OSError" not in spoken
+
+
+def test_writing_down_a_failure_can_never_fail_itself():
+    class Unprintable(Exception):
+        def __str__(self):
+            raise RuntimeError("no text")
+    assert node._short(Unprintable()) == "(no description)"
 
 
 def test_model_not_available_after_a_good_picture_still_stops_the_rest(tmp_path, ask):
