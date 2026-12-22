@@ -226,6 +226,93 @@ def test_model_not_available_after_a_good_picture_still_stops_the_rest(tmp_path,
     assert alts(path) == [describe(dict(BAR, verified=None)), PLACEHOLDER.format(2), PLACEHOLDER.format(3)]
     assert "agent:chart-model-unavailable" in ids(result)
 
+def _damage_then_fail(pdf_path, *args, **kwargs):
+    with open(pdf_path, "wb") as handle:                   # half a save: the file is now broken
+        handle.write(b"%PDF-1.7 broken")
+    raise OSError("disk full")
+
+
+def test_a_save_that_breaks_the_file_halfway_is_undone(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1], [1, 2])
+    ask.answers = [BAR, BAR]
+    real_write, writes, before = node.set_figure_description, [], {}
+
+    def write(pdf_path, objgen, sentence, **kwargs):
+        writes.append(objgen)
+        if len(writes) == 1:
+            before["bytes"] = open(pdf_path, "rb").read()
+            _damage_then_fail(pdf_path)
+        return real_write(pdf_path, objgen, sentence, **kwargs)
+    monkeypatch.setattr(node, "set_figure_description", write)
+    seen = {}
+    real_crop = node.crop_image
+
+    def crop(pdf_path, picture):
+        if picture["page"] == 2:
+            seen["bytes"] = open(pdf_path, "rb").read()   # what the next picture starts from
+        return real_crop(pdf_path, picture)
+    monkeypatch.setattr(node, "crop_image", crop)
+    result = node.describe_charts(state_for(path, work_dir=str(tmp_path)))
+    assert seen["bytes"] == before["bytes"]                # put back exactly as it was before picture 1
+    assert alts(path) == [PLACEHOLDER.format(1), describe(dict(BAR, verified=None))]
+    assert [(page, step) for page, step, _, _ in result["failed_charts"]] == [(1, node.STEP_WRITE)]
+
+
+def test_a_table_layer_that_breaks_the_file_halfway_is_undone(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    original = open(path, "rb").read()
+    ask.answers = [{"type": "table"}]
+    monkeypatch.setattr(node, "read_table", lambda image: (_table_with_geometry(), None))
+    monkeypatch.setattr(node, "add_table_layer", _damage_then_fail)
+    result = node.describe_charts(state_for(path, work_dir=str(tmp_path)))
+    with pikepdf.open(path):                               # still a working PDF
+        pass
+    assert open(path, "rb").read() == original
+    assert [(page, step) for page, step, _, _ in result["failed_charts"]] == [(1, node.STEP_TABLE_LAYER)]
+
+
+def test_a_failure_before_any_save_never_puts_an_old_copy_back(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    original = open(path, "rb").read()
+    (tmp_path / "before-chart.pdf").write_bytes(b"an older copy from another picture")
+
+    def crop(pdf_path, picture):
+        raise OSError("cannot identify image file")
+    monkeypatch.setattr(node, "crop_image", crop)
+    node.describe_charts(state_for(path, work_dir=str(tmp_path)))
+    assert open(path, "rb").read() == original
+
+
+def test_when_the_safety_copy_cannot_be_made_nothing_is_written(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1], [1, 2])
+    ask.answers = [BAR, BAR]
+    real_copy, copies = node.shutil.copyfile, []
+
+    def copyfile(source, target):
+        copies.append(source)
+        if len(copies) == 1:
+            raise OSError("no space left on device")
+        return real_copy(source, target)
+    monkeypatch.setattr(node.shutil, "copyfile", copyfile)
+    result = node.describe_charts(state_for(path, work_dir=str(tmp_path)))
+    assert alts(path) == [PLACEHOLDER.format(1), describe(dict(BAR, verified=None))]
+    assert [page for page, _, _, _ in result["failed_charts"]] == [1]
+
+
+def test_a_restore_that_fails_does_not_stop_the_run(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [BAR]
+    real_copy = node.shutil.copyfile
+
+    def copyfile(source, target):
+        if str(source).endswith("before-chart.pdf"):
+            raise OSError("file locked")
+        return real_copy(source, target)
+    monkeypatch.setattr(node.shutil, "copyfile", copyfile)
+    monkeypatch.setattr(node, "set_figure_description", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    result = node.describe_charts(state_for(path, work_dir=str(tmp_path)))
+    assert [page for page, _, _, _ in result["failed_charts"]] == [1]
+
 def test_old_chart_issues_are_replaced_not_repeated(tmp_path, ask):
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     ask.answers = [{"type": "other"}]
