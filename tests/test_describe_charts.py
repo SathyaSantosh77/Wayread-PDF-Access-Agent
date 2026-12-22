@@ -435,3 +435,36 @@ def test_each_described_chart_gets_a_verified_or_estimated_note_and_a_count(tmp_
         in result["notes"]
     assert "Chart on page 1: verified against the printed numbers (2 of 2 values)." in result["notes"]
     assert "Chart on page 2: described with estimated values (2 of 2 values)." in result["notes"]
+
+
+def test_an_unexpected_model_error_skips_only_that_picture(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1], [1, 2])
+    ask.answers = [KeyError("values"), BAR]                # not ModelUnavailable or BadModelAnswer
+    result = node.describe_charts(state_for(path))
+    assert ask.calls == 2                                  # picture 2 was still tried
+    assert alts(path) == [PLACEHOLDER.format(1), describe(dict(BAR, verified=None))]
+    assert [(page, step, kind) for page, step, kind, _ in result["failed_charts"]] == [(1, node.STEP_MODEL, "KeyError")]
+
+
+def test_an_error_while_checking_the_values_skips_only_that_picture(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [BAR]
+
+    def verify(image, data):
+        raise IndexError("list index out of range")
+    monkeypatch.setattr(node, "verify_chart", verify)
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == [PLACEHOLDER.format(1)]
+    assert [(page, step, kind) for page, step, kind, _ in result["failed_charts"]] == [(1, node.STEP_CHECK, "IndexError")]
+
+
+def test_an_error_while_writing_the_sentence_skips_only_that_picture(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [BAR]
+
+    def broken_describe(data, page_text=""):
+        raise TypeError("unsupported operand")             # ValueError would be caught earlier, as "not read"
+    monkeypatch.setattr(node, "describe", broken_describe)
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == [PLACEHOLDER.format(1)]
+    assert [(page, step, kind) for page, step, kind, _ in result["failed_charts"]] == [(1, node.STEP_DESCRIBE, "TypeError")]
