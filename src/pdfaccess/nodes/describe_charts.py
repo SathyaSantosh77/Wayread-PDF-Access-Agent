@@ -20,6 +20,15 @@ from .validate import validate
 PENDING_ID = "agent:chart-descriptions-pending"
 SUPPORTED_TYPES = {"bar", "line", "pie", "donut", "scatter", "table"}
 
+# The six steps one picture goes through, in order. `step` in the loop holds the one running now,
+# so a failure can say where it happened.
+STEP_CROP = 1          # cut the picture out of the page
+STEP_MODEL = 2         # ask the vision model for the data
+STEP_CHECK = 3         # read a table ourselves, or check a chart's numbers against the picture
+STEP_DESCRIBE = 4      # read the page text and write the sentence
+STEP_TABLE_LAYER = 5   # tables only: give the screen reader a real table
+STEP_WRITE = 6         # save the sentence into the Figure
+
 
 def _n(count, one, many):
     return f"{count} {one if count == 1 else many}"
@@ -72,7 +81,9 @@ def describe_charts(state):
     unavailable = None
     for picture, figure in pairs:
         try:
+            step = STEP_CROP
             image = crop_image(path, picture)
+            step = STEP_MODEL
             data = ask_chart_data(image, **options)
         except ModelUnavailable as error:
             unavailable = error
@@ -83,6 +94,7 @@ def describe_charts(state):
         if str(data.get("type", "")).lower() == "table":
             # The model only told us "this is a table". Its guess at the rows and words is thrown away:
             # the grid comes from the lines in the picture and the words from OCR (see table_grid.py).
+            step = STEP_CHECK
             data, reason = read_table(image)
             if data is None:
                 table_unclear.append((picture["page"], reason))
@@ -90,7 +102,9 @@ def describe_charts(state):
             if data.get("drawings"):
                 table_drawings.append(picture["page"])
         else:
+            step = STEP_CHECK
             data = verify_chart(image, data)          # are the numbers printed on the chart? (never raises)
+        step = STEP_DESCRIBE
         page_text = _page_text(path, picture["page"], texts)
         try:
             sentence = describe(data, page_text=page_text)
@@ -101,12 +115,14 @@ def describe_charts(state):
         if data.get("geometry"):
             # A table we read ourselves: give the screen reader a real table (best), else the long description.
             layered = dict(data, title="") if _already_on_the_page(data.get("title", ""), page_text) else data
+            step = STEP_TABLE_LAYER
             done, why = add_table_layer(path, figure["objgen"], picture, layered)
             if done:
                 real_tables += 1
                 described += 1
                 continue
             layer_failed.append((picture["page"], why))
+        step = STEP_WRITE  # noqa: F841 - read by the per-picture error catch (W003)
         set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
         described += 1
         if "verified" in data:
