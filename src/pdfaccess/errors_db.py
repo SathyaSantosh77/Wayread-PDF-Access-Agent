@@ -43,6 +43,16 @@ class ErrorsDB:
                     UNIQUE (step, error_type)
                 )''')
 
+            self.conn.execute('''
+                CREATE TABLE IF NOT EXISTS solutions (
+                    solution_id INTEGER PRIMARY KEY,
+                    error_id TEXT NOT NULL REFERENCES errors(id),
+                    position INTEGER NOT NULL,
+                    repair TEXT NOT NULL,
+                    max_tries INTEGER NOT NULL DEFAULT 1,
+                    user_message TEXT,
+                    UNIQUE (error_id, position))''')
+
     def next_id(self, step):
         """Return the next available id for a given step."""
         count = self.conn.execute("SELECT COUNT(*) FROM errors WHERE step = ?", (step,)).fetchone()[0]
@@ -61,3 +71,8 @@ class ErrorsDB:
             error_id = self.next_id(step)
             self.conn.execute("INSERT INTO errors (id, step, error_type) VALUES (?, ?, ?)", (error_id, step, error_type))
             return error_id
+
+    def solutions_for(self, error_id):
+        """Return a list of solutions for a given error id."""
+        rows = self.conn.execute("SELECT position, repair, max_tries, user_message FROM solutions WHERE error_id = ? ORDER BY position", (error_id,)).fetchall()
+        return rows

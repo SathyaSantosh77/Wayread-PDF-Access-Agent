@@ -67,3 +67,38 @@ def test_errors_are_still_there_after_closing_and_opening_the_file(tmp_path):
     db = ErrorsDB(path)
     assert db.conn.execute("SELECT id, times_seen FROM errors").fetchall() == [("CH-301", 1)]
     db.close()
+
+
+def test_the_solutions_table_is_created(db):
+    tables = [name for (name,) in db.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    assert "solutions" in tables
+
+
+def test_a_solution_gets_its_own_number_and_one_try_by_default(db):
+    error_id = db.get_or_create(1, "OSError")
+    db.conn.execute("INSERT INTO solutions (error_id, position, repair) VALUES (?, 1, 'crop_again')", (error_id,))
+    assert db.conn.execute("SELECT * FROM solutions").fetchall() == [(1, "CH-101", 1, "crop_again", 1, None)]
+
+
+def test_two_solutions_in_the_same_position_for_one_error_are_refused(db):
+    error_id = db.get_or_create(1, "OSError")
+    db.conn.execute("INSERT INTO solutions (error_id, position, repair) VALUES (?, 1, 'crop_again')", (error_id,))
+    with pytest.raises(sqlite3.IntegrityError):
+        db.conn.execute("INSERT INTO solutions (error_id, position, repair) VALUES (?, 1, 'other')", (error_id,))
+
+
+def test_a_solution_for_an_unknown_error_is_refused(db):
+    with pytest.raises(sqlite3.IntegrityError):
+        db.conn.execute("INSERT INTO solutions (error_id, position, repair) VALUES ('CH-999', 1, 'crop_again')")
+
+
+def test_solutions_for_gives_the_solutions_in_order_of_position(db):
+    error_id = db.get_or_create(1, "OSError")
+    for position in (2, 1, 3):
+        db.conn.execute("INSERT INTO solutions (error_id, position, repair) VALUES (?, ?, ?)",
+                        (error_id, position, f"repair_{position}"))
+    assert [row[:2] for row in db.solutions_for(error_id)] == [(1, "repair_1"), (2, "repair_2"), (3, "repair_3")]
+
+
+def test_solutions_for_an_unknown_error_is_an_empty_list(db):
+    assert db.solutions_for("CH-999") == []
