@@ -85,50 +85,54 @@ def describe_charts(state):
             image = crop_image(path, picture)
             step = STEP_MODEL
             data = ask_chart_data(image, **options)
+            if str(data.get("type", "")).lower() == "table":
+                # The model only told us "this is a table". Its guess at the rows and words is thrown away:
+                # the grid comes from the lines in the picture and the words from OCR (see table_grid.py).
+                step = STEP_CHECK
+                data, reason = read_table(image)
+                if data is None:
+                    table_unclear.append((picture["page"], reason))
+                    continue
+                if data.get("drawings"):
+                    table_drawings.append(picture["page"])
+            else:
+                step = STEP_CHECK
+                data = verify_chart(image, data)          # are the numbers printed on the chart? (never raises)
+            step = STEP_DESCRIBE
+            page_text = _page_text(path, picture["page"], texts)
+            try:
+                sentence = describe(data, page_text=page_text)
+            except ValueError:
+                kind = str(data.get("type", "")).lower()
+                (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
+                continue
+            if data.get("geometry"):
+                # A table we read ourselves: give the screen reader a real table (best), else the long description.
+                layered = dict(data, title="") if _already_on_the_page(data.get("title", ""), page_text) else data
+                step = STEP_TABLE_LAYER
+                done, why = add_table_layer(path, figure["objgen"], picture, layered)
+                if done:
+                    real_tables += 1
+                    described += 1
+                    continue
+                layer_failed.append((picture["page"], why))
+            step = STEP_WRITE  # noqa: F841 - read by the per-picture error catch (W004)
+            set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
+            described += 1
+            if "verified" in data:
+                checked[data["verified"]].append(picture["page"])
+                word = "verified against the printed numbers" if data["verified"] else "described with estimated values"
+                notes_per_chart.append(f"Chart on page {picture['page']}: {word} ({data.get('verified_detail', '')}).")
         except ModelUnavailable as error:
             unavailable = error
             break                                    # the model is not there: do not try the other pictures
         except BadModelAnswer:
             not_read.append(picture["page"])
             continue
-        if str(data.get("type", "")).lower() == "table":
-            # The model only told us "this is a table". Its guess at the rows and words is thrown away:
-            # the grid comes from the lines in the picture and the words from OCR (see table_grid.py).
-            step = STEP_CHECK
-            data, reason = read_table(image)
-            if data is None:
-                table_unclear.append((picture["page"], reason))
-                continue
-            if data.get("drawings"):
-                table_drawings.append(picture["page"])
-        else:
-            step = STEP_CHECK
-            data = verify_chart(image, data)          # are the numbers printed on the chart? (never raises)
-        step = STEP_DESCRIBE
-        page_text = _page_text(path, picture["page"], texts)
-        try:
-            sentence = describe(data, page_text=page_text)
-        except ValueError:
-            kind = str(data.get("type", "")).lower()
-            (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
+        except Exception:
+            # Anything else that goes wrong for this picture (any of the six steps): keep its placeholder
+            # and go on with the next picture. Recording what failed comes next (W004).
             continue
-        if data.get("geometry"):
-            # A table we read ourselves: give the screen reader a real table (best), else the long description.
-            layered = dict(data, title="") if _already_on_the_page(data.get("title", ""), page_text) else data
-            step = STEP_TABLE_LAYER
-            done, why = add_table_layer(path, figure["objgen"], picture, layered)
-            if done:
-                real_tables += 1
-                described += 1
-                continue
-            layer_failed.append((picture["page"], why))
-        step = STEP_WRITE  # noqa: F841 - read by the per-picture error catch (W003)
-        set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
-        described += 1
-        if "verified" in data:
-            checked[data["verified"]].append(picture["page"])
-            word = "verified against the printed numbers" if data["verified"] else "described with estimated values"
-            notes_per_chart.append(f"Chart on page {picture['page']}: {word} ({data.get('verified_detail', '')}).")
 
     # rebuild every chart issue from what is true now, so running twice never lists one twice
     issues = [i for i in state.get("agent_issues", []) if not i["id"].startswith("agent:chart-")]
