@@ -42,3 +42,9 @@ class ErrorsDB:
                     last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE (step, error_type)
                 )''')
+
+    def next_id(self, step):
+        """Return the next available id for a given step."""
+        count = self.conn.execute("SELECT COUNT(*) FROM errors WHERE step = ?", (step,)).fetchone()[0]
+        error_id = "CH-" + str(step * 100 + count + 1)
+        return error_id
