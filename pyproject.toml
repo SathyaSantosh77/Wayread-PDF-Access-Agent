@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "reportlab", "ruff==0.17.6"]
+dev = ["pytest", "reportlab", "ruff==0.17.7"]
 gui = ["wxPython"]
 exe = ["wxPython", "pyinstaller"]
 
