@@ -48,3 +48,16 @@ class ErrorsDB:
         count = self.conn.execute("SELECT COUNT(*) FROM errors WHERE step = ?", (step,)).fetchone()[0]
         error_id = "CH-" + str(step * 100 + count + 1)
         return error_id
+
+    def get_or_create(self, step, error_type):
+        """Return the id of an existing error, or add it as a new error and return its new id."""
+        with self.conn:
+            row = self.conn.execute("SELECT id FROM errors WHERE step = ? AND error_type = ?", (step, error_type)).fetchone()
+            if row is not None:
+                # Error already exists, update times_seen and last_seen
+                self.conn.execute("UPDATE errors SET times_seen = times_seen + 1, last_seen = CURRENT_TIMESTAMP WHERE id = ?", (row[0],))
+                return row[0]
+            # Error does not exist, insert a new row
+            error_id = self.next_id(step)
+            self.conn.execute("INSERT INTO errors (id, step, error_type) VALUES (?, ?, ?)", (error_id, step, error_type))
+            return error_id
