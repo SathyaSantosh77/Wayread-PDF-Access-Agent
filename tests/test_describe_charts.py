@@ -7,6 +7,7 @@ from reportlab.pdfgen import canvas
 
 from pdfaccess.chart_model import BadModelAnswer, ModelUnavailable
 from pdfaccess.describe import describe
+from pdfaccess.errors_db import ErrorsDB
 from pdfaccess.nodes import describe_charts as node
 from pdfaccess.pdf_images import find_images
 
@@ -468,3 +469,55 @@ def test_an_error_while_writing_the_sentence_skips_only_that_picture(tmp_path, a
     result = node.describe_charts(state_for(path))
     assert alts(path) == [PLACEHOLDER.format(1)]
     assert [(page, step, kind) for page, step, kind, _ in result["failed_charts"]] == [(1, node.STEP_DESCRIBE, "TypeError")]
+
+
+def _crop_fails_on_page_2(monkeypatch):
+    real_crop = node.crop_image
+
+    def crop(pdf_path, picture):
+        if picture["page"] == 2:
+            raise OSError(r"cannot identify image file C:\Users\someone\secret.png")
+        return real_crop(pdf_path, picture)
+    monkeypatch.setattr(node, "crop_image", crop)
+
+
+def _failed_text(result):
+    return [i for i in result["agent_issues"] if i["id"] == "agent:chart-failed"][0]["description"]
+
+
+def test_a_failed_chart_gets_its_error_id_in_the_report(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    ask.answers = [BAR, BAR]
+    _crop_fails_on_page_2(monkeypatch)
+    result = node.describe_charts(state_for(path, errors_db=str(tmp_path / "db" / "errors.db")))
+    assert "page 2 (while cutting the picture out of the page, CH-101)" in _failed_text(result)
+
+
+def test_the_same_failure_in_two_runs_gets_the_same_id_and_only_safe_facts_are_stored(tmp_path, ask, monkeypatch):
+    db_path = str(tmp_path / "errors.db")
+    ask.answers = [BAR] * 4                                # two runs, two charts each
+    _crop_fails_on_page_2(monkeypatch)
+    for name in ("a.pdf", "b.pdf"):
+        result = node.describe_charts(state_for(make_pdf(tmp_path / name, [1, 1, 1], [1, 2, 3]), errors_db=db_path))
+        assert "CH-101" in _failed_text(result)
+    db = ErrorsDB(db_path)
+    assert db.conn.execute("SELECT id, step, error_type, times_seen FROM errors").fetchall() == [("CH-101", 1, "OSError", 2)]
+    db.close()
+
+
+def test_a_database_that_cannot_be_used_never_stops_the_run(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    ask.answers = [BAR, BAR]
+    _crop_fails_on_page_2(monkeypatch)
+    (tmp_path / "not-a-database.db").write_text("this is not a database")
+    result = node.describe_charts(state_for(path, errors_db=str(tmp_path / "not-a-database.db")))
+    assert result["charts_described"] == 2
+    assert "page 2 (while cutting the picture out of the page)." in _failed_text(result)
+
+
+def test_without_a_database_path_nothing_is_stored_and_there_is_no_id(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    ask.answers = [BAR, BAR]
+    _crop_fails_on_page_2(monkeypatch)
+    result = node.describe_charts(state_for(path))
+    assert "CH-" not in _failed_text(result)

@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from pdfaccess.errors_db import STEPS, ErrorsDB
+from pdfaccess.errors_db import STEPS, ErrorsDB, default_path
 
 
 @pytest.fixture
@@ -102,3 +102,13 @@ def test_solutions_for_gives_the_solutions_in_order_of_position(db):
 
 def test_solutions_for_an_unknown_error_is_an_empty_list(db):
     assert db.solutions_for("CH-999") == []
+
+
+def test_the_database_is_kept_in_the_same_folder_as_the_settings(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    assert default_path() == str(tmp_path / "PDFAccess" / "errors.db")
+
+
+def test_wayread_errors_db_chooses_another_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("WAYREAD_ERRORS_DB", str(tmp_path / "mine.db"))
+    assert default_path() == str(tmp_path / "mine.db")

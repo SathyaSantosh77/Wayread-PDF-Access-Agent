@@ -18,6 +18,7 @@ import tempfile
 
 from . import launcher
 from .chart_model import DEFAULT_MODEL
+from .errors_db import default_path
 from .graph import build_graph
 
 
@@ -43,7 +44,8 @@ def run(path, out_dir=None, lang=None, max_attempts=3, describe=True, model=None
         raise FileNotFoundError(f"I could not find a PDF file at {path}.")
     with tempfile.TemporaryDirectory(prefix="pdfaccess_") as work:
         start = {"input_path": path, "out_dir": out_dir or os.path.dirname(path), "work_dir": work,
-                 "lang": lang, "max_attempts": max_attempts, "describe": describe, "notes": []}
+                 "lang": lang, "max_attempts": max_attempts, "describe": describe, "notes": [],
+                 "errors_db": default_path()}
         if model:
             start["model"] = model
         if ollama_host:

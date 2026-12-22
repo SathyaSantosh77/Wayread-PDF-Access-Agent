@@ -56,7 +56,7 @@ One LangGraph pipeline:
 7. **Placeholders:** clear placeholder text for pictures that have no real description.
 8. **Validate:** veraPDF checks PDF/UA-1.
 9. **Repair loop:** each failing rule that has a fixer is repaired, the result is checked again, and a repair that breaks the file is undone. The loop stops when nothing fixable is left or a round changes nothing.
-10. **Charts** (optional): a local model reads each chart's numbers, our code writes the sentence and checks the numbers against those printed on the chart. A chart that fails at any step keeps its placeholder and is listed in the report, and the other charts still go on.
+10. **Charts** (optional): a local model reads each chart's numbers, our code writes the sentence and checks the numbers against those printed on the chart. A chart that fails at any step keeps its placeholder and is listed in the report with an error id (such as CH-101), and the other charts still go on. The ids are kept in a small database on your own computer that holds only ids, steps, error types, counts and dates, never document text or file paths.
 11. **Report:** what was fixed and what needs a person.
 
 Steps 6 to 8 run as one node (`solve`); steps 2 and 5 decide the path with two conditional edges (`route_after_coverage`, `route_after_tag`).

@@ -4,10 +4,19 @@ Only ids, steps, error types, counts and dates are stored: never document text o
 The file stays on this computer.
 """
 
+import os
 import sqlite3
 
 STEPS = [(1, "crop", 101), (2, "model", 201), (3, "check", 301),
          (4, "describe", 401), (5, "table layer", 501), (6, "write", 601)]
+
+
+def default_path():
+    """Where the error database is kept: WAYREAD_ERRORS_DB if set, else the same folder as the window's settings."""
+    if os.environ.get("WAYREAD_ERRORS_DB"):
+        return os.environ["WAYREAD_ERRORS_DB"]
+    base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "PDFAccess", "errors.db")
 
 
 class ErrorsDB:
