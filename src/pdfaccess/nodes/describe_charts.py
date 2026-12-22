@@ -14,6 +14,7 @@ import shutil
 from ..chart_check import verify_chart
 from ..chart_model import BadModelAnswer, ModelUnavailable, ask_chart_data
 from ..describe import _already_on_the_page, describe
+from ..errors_db import ErrorsDB
 from ..matching import match_pictures
 from ..pdf_images import crop_image
 from ..table_grid import read_table
@@ -59,6 +60,22 @@ def _short(error):
         return "(no description)"
 
 
+def _error_id(db_path, step, error_type):
+    """The failure's id from the local error database (e.g. CH-101), or None. The database never stops the run."""
+    if not db_path:
+        return None
+    try:
+        if os.path.dirname(db_path):
+            os.makedirs(os.path.dirname(db_path), exist_ok=True)
+        db = ErrorsDB(db_path)
+        try:
+            return db.get_or_create(step, error_type)
+        finally:
+            db.close()
+    except Exception:
+        return None
+
+
 def _page_text(path, page, cache):
     """The real text of one page ('' when there is none or it cannot be read). Used to avoid saying a title twice."""
     if page not in cache:
@@ -96,6 +113,7 @@ def describe_charts(state):
     layer_failed = []                                # (page, reason): described in words instead
     notes_per_chart = []                             # one line per described chart: verified or estimated
     failed_charts = []                               # (page, step, error type, description): failed in one of the six steps
+    error_ids = []                                   # the id of each failed chart in the error database, or None
     unavailable = None
     # A safety copy of the PDF, made just before a picture's first save (steps 5 and 6 write to the file in place).
     # One name, overwritten for every picture, so there is never more than one copy.
@@ -157,6 +175,7 @@ def describe_charts(state):
             # Anything else that goes wrong for this picture (any of the six steps): keep its placeholder,
             # write down where and what failed, and go on with the next picture.
             failed_charts.append((picture["page"], step, type(error).__name__, _short(error)))
+            error_ids.append(_error_id(state.get("errors_db"), step, type(error).__name__))
             if copied:                               # a save may have broken the file halfway: put the copy back
                 try:
                     shutil.copyfile(backup, path)
@@ -185,7 +204,8 @@ def describe_charts(state):
                              f"{'it keeps' if len(not_read) == 1 else 'they keep'} a placeholder. Pages: {_pages(not_read)}.",
                              len(not_read)))
     if failed_charts:
-        where = ", ".join(f"page {page} (while {STEP_NAMES[step]})" for page, step, _, _ in failed_charts)
+        where = ", ".join(f"page {page} (while {STEP_NAMES[step]}{', ' + error_id if error_id else ''})"
+                          for (page, step, _, _), error_id in zip(failed_charts, error_ids))
         issues.append(_issue("agent:chart-failed",
                              f"{_n(len(failed_charts), 'picture', 'pictures')} could not be described because of an "
                              f"unexpected error, so {'it keeps' if len(failed_charts) == 1 else 'they keep'} a "

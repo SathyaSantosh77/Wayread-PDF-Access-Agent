@@ -21,6 +21,7 @@ class AgentState(TypedDict, total=False):
     describe: bool               # False turns the chart-description step off
     model: str                   # vision model name for Ollama (default: qwen3-vl:4b-instruct)
     ollama_host: str             # where Ollama listens (default: http://localhost:11434)
+    errors_db: str               # path of the local error database; not set means no database
     # progress
     working_pdf: str
     pages: int
