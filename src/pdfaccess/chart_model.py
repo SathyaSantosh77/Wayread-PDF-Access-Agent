@@ -19,7 +19,11 @@ DEFAULT_MODEL = "qwen3-vl:4b-instruct"
 
 
 class ModelUnavailable(Exception):
-    """Ollama is not running, is too slow, or does not have the requested model."""
+    """Ollama is not running, or does not have the requested model."""
+
+
+class ModelTimeout(Exception):
+    """Ollama is running, but did not answer this picture in time."""
 
 
 class BadModelAnswer(Exception):
@@ -64,7 +68,7 @@ PROMPT = (
 def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:11434", timeout=120):
     """Send one chart image to Ollama. Return the model's answer as a dict.
 
-    Raises ModelUnavailable (Ollama not running / too slow / model not installed)
+    Raises ModelUnavailable (Ollama not running / model not installed), ModelTimeout (no answer in time)
     or BadModelAnswer (the reply is not a JSON object with a "type").
     """
     # 1. image_text = the image bytes as base64 text
@@ -94,11 +98,11 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
                 f"The model '{model}' is not installed. Install it with: ollama pull {model}"
             ) from error
         raise ModelUnavailable(f"Ollama answered with an error (code {error.code}).") from error
-    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as error:
-        # nobody answered (Ollama not running) or it took longer than the timeout
-        raise ModelUnavailable(
-            "Could not get an answer from Ollama. Is it running, and is the model fast enough?"
-        ) from error
+    except TimeoutError as error:                  # Ollama is there, but this answer took longer than the timeout
+        raise ModelTimeout(f"The model did not answer within {timeout} seconds.") from error
+    except (urllib.error.URLError, ConnectionError, OSError) as error:
+        # nobody answered: Ollama is not running
+        raise ModelUnavailable("Could not get an answer from Ollama. Is it running?") from error
 
     # 4. the model's text is inside the reply; turn it into a dict
     try:
