@@ -102,7 +102,7 @@ def test_the_chosen_model_and_host_are_passed_on(tmp_path, ask):
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     ask.answers = [BAR]
     node.describe_charts(state_for(path, model="qwen2.5vl:7b", ollama_host="http://example:1"))
-    assert ask.options == {"model": "qwen2.5vl:7b", "host": "http://example:1"}
+    assert ask.options == {"model": "qwen2.5vl:7b", "host": "http://example:1", "timeout": node.FIRST_CHART_TIMEOUT}
 
 
 def test_model_not_available_keeps_the_placeholder_and_stops_asking(tmp_path, ask):
@@ -559,3 +559,17 @@ def test_the_report_lists_the_pages_that_timed_out(tmp_path, ask):
     timeout = [i for i in result["agent_issues"] if i["id"] == "agent:chart-timeout"]
     assert timeout[0]["description"] == "The model took too long on 1 picture, so it keeps a placeholder: page 2 (CH-201)."
     assert timeout[0]["count"] == 1
+
+
+def test_the_first_picture_waits_longer_while_the_model_loads(tmp_path, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    timeouts = []
+
+    def ask(image_bytes, timeout, **options):
+        timeouts.append(timeout)
+        if len(timeouts) == 1:
+            raise ModelTimeout("The model did not answer within 300 seconds.")
+        return BAR
+    monkeypatch.setattr(node, "ask_chart_data", ask)
+    node.describe_charts(state_for(path))
+    assert timeouts == [node.FIRST_CHART_TIMEOUT, node.CHART_TIMEOUT, node.CHART_TIMEOUT]   # even if the first timed out
