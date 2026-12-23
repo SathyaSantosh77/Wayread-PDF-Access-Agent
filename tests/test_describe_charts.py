@@ -550,3 +550,12 @@ def test_two_timeouts_in_a_row_stop_the_other_pictures(tmp_path, ask):
     assert ask.calls == 2                                  # picture 3 was never sent
     assert result["charts_described"] == 0
     assert any(i["id"] == "agent:chart-model-unavailable" for i in result["agent_issues"])
+
+
+def test_the_report_lists_the_pages_that_timed_out(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    ask.answers = [BAR, ModelTimeout("The model did not answer within 120 seconds."), BAR]
+    result = node.describe_charts(state_for(path, errors_db=str(tmp_path / "errors.db")))
+    timeout = [i for i in result["agent_issues"] if i["id"] == "agent:chart-timeout"]
+    assert timeout[0]["description"] == "The model took too long on 1 picture, so it keeps a placeholder: page 2 (CH-201)."
+    assert timeout[0]["count"] == 1
