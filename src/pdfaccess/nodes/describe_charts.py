@@ -12,7 +12,7 @@ import re
 import shutil
 
 from ..chart_check import verify_chart
-from ..chart_model import BadModelAnswer, ModelUnavailable, ask_chart_data
+from ..chart_model import BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data
 from ..describe import _already_on_the_page, describe
 from ..errors_db import ErrorsDB
 from ..matching import match_pictures
@@ -114,6 +114,7 @@ def describe_charts(state):
     notes_per_chart = []                             # one line per described chart: verified or estimated
     failed_charts = []                               # (page, step, error type, description): failed in one of the six steps
     error_ids = []                                   # the id of each failed chart in the error database, or None
+    timed_out = []                                   # (page, error id): the model did not answer this picture in time
     unavailable = None
     # A safety copy of the PDF, made just before a picture's first save (steps 5 and 6 write to the file in place).
     # One name, overwritten for every picture, so there is never more than one copy.
@@ -168,6 +169,10 @@ def describe_charts(state):
         except ModelUnavailable as error:
             unavailable = error
             break                                    # the model is not there: do not try the other pictures
+        except ModelTimeout:
+            # the model is there but too slow on this picture: keep its placeholder and try the next one
+            timed_out.append((picture["page"], _error_id(state.get("errors_db"), STEP_MODEL, "ModelTimeout")))
+            continue
         except BadModelAnswer:
             not_read.append(picture["page"])
             continue
