@@ -5,7 +5,7 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
-from pdfaccess.chart_model import BadModelAnswer, ModelUnavailable
+from pdfaccess.chart_model import BadModelAnswer, ModelTimeout, ModelUnavailable
 from pdfaccess.describe import describe
 from pdfaccess.errors_db import ErrorsDB
 from pdfaccess.nodes import describe_charts as node
@@ -521,3 +521,13 @@ def test_without_a_database_path_nothing_is_stored_and_there_is_no_id(tmp_path, 
     _crop_fails_on_page_2(monkeypatch)
     result = node.describe_charts(state_for(path))
     assert "CH-" not in _failed_text(result)
+
+
+def test_a_model_timeout_skips_only_that_picture(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1], [1, 2])
+    ask.answers = [ModelTimeout("The model did not answer within 120 seconds."), BAR]
+    result = node.describe_charts(state_for(path))
+    assert ask.calls == 2                                  # the second picture was still tried
+    assert alts(path) == [PLACEHOLDER.format(1), describe(dict(BAR, verified=None))]
+    assert result["charts_described"] == 1
+    assert result["failed_charts"] == []                   # a timeout is not an unexpected error
