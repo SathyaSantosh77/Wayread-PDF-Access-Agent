@@ -24,6 +24,8 @@ from .validate import validate
 
 PENDING_ID = "agent:chart-descriptions-pending"
 SUPPORTED_TYPES = {"bar", "line", "pie", "donut", "scatter", "table"}
+CHART_TIMEOUT = 120                                  # seconds the model may take for one picture
+FIRST_CHART_TIMEOUT = 300                            # the first picture also waits for the model to load into memory
 
 # The six steps one picture goes through, in order. `step` in the loop holds the one running now,
 # so a failure can say where it happened.
@@ -116,6 +118,7 @@ def describe_charts(state):
     error_ids = []                                   # the id of each failed chart in the error database, or None
     timed_out = []                                   # (page, error id): the model did not answer this picture in time
     timeouts_in_a_row = 0                            # two in a row means the model is stuck: stop asking it
+    asked = False                                    # has the model been asked yet? (the first call waits longer)
     unavailable = None
     # A safety copy of the PDF, made just before a picture's first save (steps 5 and 6 write to the file in place).
     # One name, overwritten for every picture, so there is never more than one copy.
@@ -126,7 +129,9 @@ def describe_charts(state):
             step = STEP_CROP
             image = crop_image(path, picture)
             step = STEP_MODEL
-            data = ask_chart_data(image, **options)
+            timeout = CHART_TIMEOUT if asked else FIRST_CHART_TIMEOUT
+            asked = True
+            data = ask_chart_data(image, timeout=timeout, **options)
             timeouts_in_a_row = 0
             if str(data.get("type", "")).lower() == "table":
                 # The model only told us "this is a table". Its guess at the rows and words is thrown away:
