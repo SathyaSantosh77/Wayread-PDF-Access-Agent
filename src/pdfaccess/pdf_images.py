@@ -39,7 +39,10 @@ def crop_image(path, picture, resolution=150):
     """
     with pdfplumber.open(path) as pdf:
         page = pdf.pages[picture["page"] - 1]                       # picture["page"] counts from 1, the list from 0
-        area = page.crop((picture["x0"], picture['top'], picture['x1'], picture['bottom']))      # x0, top, x1, bottom, in that order, from picture
+        # a picture may reach a little past the page edge (a bleed): only the part on the page can be cut out
+        left, top, right, bottom = page.bbox
+        area = page.crop((max(picture["x0"], left), max(picture["top"], top),
+                          min(picture["x1"], right), min(picture["bottom"], bottom)))
         image = area.to_image(resolution=resolution).original
 
     buffer = io.BytesIO()

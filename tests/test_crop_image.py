@@ -50,3 +50,13 @@ def test_a_picture_on_page_two_is_cut_from_page_two(tmp_path):
     image = crop(tmp_path, 1).convert("RGB")
     r, g, b = image.getpixel((image.width // 2, image.height // 2))
     assert b > 200 and r < 60 and g < 60    # the middle is blue
+
+
+def test_a_picture_that_reaches_past_the_page_edge_is_cut_to_the_page(tmp_path):
+    path = str(tmp_path / "bleed.pdf")
+    pdf = canvas.Canvas(path, pagesize=letter)
+    pdf.drawImage(ImageReader(Image.new("RGB", (60, 30), "red")), -10, 500, width=632, height=72)   # 10 pt past each side
+    pdf.showPage()
+    pdf.save()
+    image = Image.open(io.BytesIO(crop_image(path, find_images(path)[0])))
+    assert image.width == pytest.approx(612 / 72 * 150, abs=3)        # the page width, not the picture's
