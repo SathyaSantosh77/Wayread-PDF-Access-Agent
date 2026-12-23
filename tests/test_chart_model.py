@@ -4,7 +4,7 @@ import json
 import pytest
 
 from fake_ollama import FakeOllama
-from pdfaccess.chart_model import SCHEMA, BadModelAnswer, ModelUnavailable, ask_chart_data
+from pdfaccess.chart_model import SCHEMA, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data
 
 IMAGE = b"\x89PNG fake image bytes"
 GOOD = {"type": "bar", "title": "T", "x_label": "X", "y_label": "Y", "categories": ["a", "b"], "values": [1, 2]}
@@ -58,9 +58,9 @@ def test_ollama_not_running_raises_model_unavailable():
         ask_chart_data(IMAGE, host="http://127.0.0.1:9", timeout=2)      # nothing listens on port 9
 
 
-def test_a_slow_model_raises_model_unavailable():
+def test_a_slow_model_raises_model_timeout_not_model_unavailable():
     with FakeOllama(answer=json.dumps(GOOD), delay=1.5) as fake:
-        with pytest.raises(ModelUnavailable):
+        with pytest.raises(ModelTimeout):
             ask_chart_data(IMAGE, host=fake.url, timeout=0.3)
 
 
