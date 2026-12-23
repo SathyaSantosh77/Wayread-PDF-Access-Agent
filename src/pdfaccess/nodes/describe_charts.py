@@ -214,6 +214,12 @@ def describe_charts(state):
                              f"The model's answer for {_n(len(not_read), 'picture', 'pictures')} was unusable, so "
                              f"{'it keeps' if len(not_read) == 1 else 'they keep'} a placeholder. Pages: {_pages(not_read)}.",
                              len(not_read)))
+    if timed_out:
+        where = ", ".join(f"page {page}" + (f" ({error_id})" if error_id else "") for page, error_id in timed_out)
+        issues.append(_issue("agent:chart-timeout",
+                             f"The model took too long on {_n(len(timed_out), 'picture', 'pictures')}, so "
+                             f"{'it keeps' if len(timed_out) == 1 else 'they keep'} a placeholder: {where}.",
+                             len(timed_out)))
     if failed_charts:
         where = ", ".join(f"page {page} (while {STEP_NAMES[step]}{', ' + error_id if error_id else ''})"
                           for (page, step, _, _), error_id in zip(failed_charts, error_ids))
