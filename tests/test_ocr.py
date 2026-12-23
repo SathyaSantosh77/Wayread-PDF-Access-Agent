@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 
 import pdfplumber
 import pytest
@@ -79,3 +80,17 @@ def test_a_scanned_file_goes_through_the_whole_agent(tmp_path):
     with pikepdf.open(state["output_pdf"]) as pdf:
         figure = pdf.Root.StructTreeRoot.K[0].K[0]
         assert str(figure.Alt) == SCAN_ALT.format(1)
+
+
+def test_ocr_that_takes_too_long_is_stopped_and_reported(monkeypatch, tmp_path):
+    monkeypatch.setattr(ocr_module.shutil, "which", lambda name: "ocrmypdf")
+
+    def too_slow(command, **options):
+        assert options["timeout"] == ocr_module.OCR_TIMEOUT
+        raise subprocess.TimeoutExpired(command, options["timeout"])
+    monkeypatch.setattr(ocr_module.subprocess, "run", too_slow)
+    result = ocr({"scanned_pages": [2, 3], "working_pdf": "x.pdf", "work_dir": str(tmp_path), "agent_issues": []})
+    assert "working_pdf" not in result and "ocr_pages" not in result          # the file without OCR goes on
+    issue = result["agent_issues"][0]
+    assert issue["id"] == "agent:ocr-timeout"
+    assert issue["description"] == "OCR was stopped after 30 minutes, so these scanned pages have no readable text: 2, 3"

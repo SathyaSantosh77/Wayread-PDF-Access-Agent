@@ -6,6 +6,8 @@ import os
 import shutil
 import subprocess
 
+OCR_TIMEOUT = 1800       # seconds (30 minutes): enough for a long scanned book, but a stuck OCR never hangs the run
+
 
 def ocr(state):
     pages = state.get("scanned_pages", [])
@@ -17,7 +19,16 @@ def ocr(state):
         return {"agent_issues": state.get("agent_issues", []) + [issue],
                 "notes": ["OCR was skipped because OCRmyPDF is not installed, so the scanned pages have no readable text."]}
     out = os.path.join(state["work_dir"], "ocr.pdf")
-    result = subprocess.run([exe, "--skip-text", state["working_pdf"], out], capture_output=True, text=True)
+    try:
+        result = subprocess.run([exe, "--skip-text", state["working_pdf"], out], capture_output=True, text=True,
+                                timeout=OCR_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        issue = {"id": "agent:ocr-timeout", "source": "agent", "fixable": False, "count": len(pages),
+                 "description": f"OCR was stopped after {OCR_TIMEOUT // 60} minutes, so these scanned pages have no "
+                                "readable text: " + ", ".join(map(str, pages))}
+        return {"agent_issues": state.get("agent_issues", []) + [issue],
+                "notes": [f"OCR took longer than {OCR_TIMEOUT // 60} minutes and was stopped, so the scanned pages "
+                          "have no readable text."]}
     if result.returncode != 0:
         issue = {"id": "agent:ocr-failed", "source": "agent", "fixable": False, "count": len(pages),
                  "description": "OCR failed on the scanned pages: " + result.stderr.strip()[-200:]}
