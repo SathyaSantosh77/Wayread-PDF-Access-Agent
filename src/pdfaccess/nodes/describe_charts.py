@@ -115,6 +115,7 @@ def describe_charts(state):
     failed_charts = []                               # (page, step, error type, description): failed in one of the six steps
     error_ids = []                                   # the id of each failed chart in the error database, or None
     timed_out = []                                   # (page, error id): the model did not answer this picture in time
+    timeouts_in_a_row = 0                            # two in a row means the model is stuck: stop asking it
     unavailable = None
     # A safety copy of the PDF, made just before a picture's first save (steps 5 and 6 write to the file in place).
     # One name, overwritten for every picture, so there is never more than one copy.
@@ -126,6 +127,7 @@ def describe_charts(state):
             image = crop_image(path, picture)
             step = STEP_MODEL
             data = ask_chart_data(image, **options)
+            timeouts_in_a_row = 0
             if str(data.get("type", "")).lower() == "table":
                 # The model only told us "this is a table". Its guess at the rows and words is thrown away:
                 # the grid comes from the lines in the picture and the words from OCR (see table_grid.py).
@@ -172,6 +174,10 @@ def describe_charts(state):
         except ModelTimeout:
             # the model is there but too slow on this picture: keep its placeholder and try the next one
             timed_out.append((picture["page"], _error_id(state.get("errors_db"), STEP_MODEL, "ModelTimeout")))
+            timeouts_in_a_row += 1
+            if timeouts_in_a_row == 2:
+                unavailable = ModelUnavailable("The model did not answer two pictures in a row, so the rest were skipped.")
+                break
             continue
         except BadModelAnswer:
             not_read.append(picture["page"])
