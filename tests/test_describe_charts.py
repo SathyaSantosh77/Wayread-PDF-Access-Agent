@@ -531,3 +531,22 @@ def test_a_model_timeout_skips_only_that_picture(tmp_path, ask):
     assert alts(path) == [PLACEHOLDER.format(1), describe(dict(BAR, verified=None))]
     assert result["charts_described"] == 1
     assert result["failed_charts"] == []                   # a timeout is not an unexpected error
+
+
+def test_timeout_then_answer_then_timeout_keeps_going(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1, 1], [1, 2, 3, 4])
+    late = ModelTimeout("The model did not answer within 120 seconds.")
+    ask.answers = [late, BAR, late, BAR]
+    result = node.describe_charts(state_for(path))
+    assert ask.calls == 4                                  # an answer in between resets the count
+    assert result["charts_described"] == 2
+
+
+def test_two_timeouts_in_a_row_stop_the_other_pictures(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    late = ModelTimeout("The model did not answer within 120 seconds.")
+    ask.answers = [late, late, BAR]
+    result = node.describe_charts(state_for(path))
+    assert ask.calls == 2                                  # picture 3 was never sent
+    assert result["charts_described"] == 0
+    assert any(i["id"] == "agent:chart-model-unavailable" for i in result["agent_issues"])
