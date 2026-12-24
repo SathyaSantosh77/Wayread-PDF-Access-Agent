@@ -101,6 +101,19 @@ def test_options_and_progress_reach_the_runner(tmp_path):
     assert seen == {"describe": False, "model": "m"} and messages == ["1 of 1: a.pdf"]
 
 
+def test_every_row_says_which_code_and_model_made_it(tmp_path, monkeypatch):
+    (tmp_path / "a.pdf").write_bytes(b"x")
+    monkeypatch.setattr(batch, "_commit", lambda: "abc1234")
+
+    def runner(path, out_dir, **options):
+        raise ValueError("stop")
+
+    row = batch.run_batch(str(tmp_path), "out", runner, model="m")[0]
+    assert (row["commit"], row["version"], row["model"]) == ("abc1234", batch.__version__, "m")
+    assert batch.run_batch(str(tmp_path), "out", runner)[0]["model"] == batch.DEFAULT_MODEL
+    assert {"commit", "version", "model"} <= set(batch.COLUMNS)
+
+
 def rows_for_table():
     base = {"status": "done", "seconds": 10.0, "pages": 3, "validated": True, "language_set": True, "title_set": True,
             "headings": 2, "tables": 2, "tables_with_headers": 1, "figures": 2, "pictures_found": 2, "described": 1,

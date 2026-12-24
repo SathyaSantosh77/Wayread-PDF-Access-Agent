@@ -5,15 +5,18 @@ not from what the agent says about itself.
 """
 import csv
 import os
+import subprocess
 import time
 
 import pikepdf
 
+from . import __version__
+from .chart_model import DEFAULT_MODEL
 from .nodes.placeholders import _walk
 
 COLUMNS = ["file", "status", "seconds", "pages", "validated", "language_set", "title_set", "headings", "tables",
            "tables_with_headers", "figures", "pictures_found", "described", "placeholders_left", "pages_skipped",
-           "drawn_chart_pages", "scanned_pages", "ocr_pages"]
+           "drawn_chart_pages", "scanned_pages", "ocr_pages", "commit", "version", "model"]
 
 
 def structure_stats(path):
@@ -44,6 +47,14 @@ def structure_stats(path):
             if found:
                 stats["tables_with_headers"] += 1
     return stats
+
+
+def _commit():
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=os.path.dirname(__file__),
+                              capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ""          # no git, for example in the .exe
 
 
 def _skipped_pages(state):
@@ -88,6 +99,9 @@ def run_batch(folder, out_dir, runner, recursive=True, progress=None, **options)
             rows.append(row_for(path, state, time.time() - started))
         except Exception as error:
             rows.append({"file": os.path.basename(path), "status": f"error: {error}", "seconds": round(time.time() - started, 1)})
+    stamp = {"commit": _commit(), "version": __version__, "model": options.get("model") or DEFAULT_MODEL}
+    for row in rows:
+        row.update(stamp)
     return rows
 
 
