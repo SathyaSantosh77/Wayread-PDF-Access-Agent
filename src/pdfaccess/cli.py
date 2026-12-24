@@ -15,11 +15,13 @@ import argparse
 import os
 import sys
 import tempfile
+import time
 
 from . import launcher
 from .chart_model import DEFAULT_MODEL
 from .errors_db import default_path
 from .graph import build_graph
+from .tracing import tracer
 
 
 # What to tell the user after each step finishes. Used by the window's progress bar.
@@ -51,16 +53,27 @@ def run(path, out_dir=None, lang=None, max_attempts=3, describe=True, model=None
         if ollama_host:
             start["ollama_host"] = ollama_host
         graph = build_graph()
-        if progress is None:
+        trace = tracer()
+        if progress is None and trace is None:
             return graph.invoke(start)
-        final, done = start, 0
+        root = trace.start_observation(name="wayread-run") if trace else None
+        final, done, last = start, 0, time.monotonic()
         for mode, chunk in graph.stream(start, stream_mode=["updates", "values"]):
             if mode == "updates":
                 done += 1
                 for name in chunk:
-                    progress(done, STEP_TEXT.get(name, name))
+                    if progress:
+                        progress(done, STEP_TEXT.get(name, name))
+                    if root:
+                        span = root.start_observation(name=name)
+                        span.update(metadata={"seconds": round(time.monotonic() - last, 1)})
+                        span.end()
+                last = time.monotonic()
             else:
                 final = chunk                       # the full state after that step
+        if root:
+            root.end()
+            trace.flush()
         return final
 
 
