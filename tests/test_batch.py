@@ -114,6 +114,18 @@ def test_every_row_says_which_code_and_model_made_it(tmp_path, monkeypatch):
     assert {"commit", "version", "model"} <= set(batch.COLUMNS)
 
 
+def test_issues_left_lists_the_ids_only(tmp_path):
+    done = tmp_path / "done.pdf"
+    tagged_pdf(done, ["H1"])
+    state = {"output_pdf": str(done), "validated": False,
+             "validator_issues": [{"id": "verapdf:7.21.7-1", "description": "Text of the document"}],
+             "agent_issues": [{"id": "agent:chart-descriptions-pending", "description": "Page 3"}]}
+    row = batch.row_for(str(tmp_path / "a.pdf"), state, 1.0)
+    assert row["issues_left"] == "verapdf:7.21.7-1;agent:chart-descriptions-pending"
+    assert batch.row_for(str(tmp_path / "a.pdf"), {"output_pdf": str(done), "validated": True}, 1.0)["issues_left"] == ""
+    assert "issues_left" in batch.COLUMNS
+
+
 def rows_for_table():
     base = {"status": "done", "seconds": 10.0, "pages": 3, "validated": True, "language_set": True, "title_set": True,
             "headings": 2, "tables": 2, "tables_with_headers": 1, "figures": 2, "pictures_found": 2, "described": 1,

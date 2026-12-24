@@ -14,7 +14,7 @@ from . import __version__
 from .chart_model import DEFAULT_MODEL
 from .nodes.placeholders import _walk
 
-COLUMNS = ["file", "status", "seconds", "pages", "validated", "language_set", "title_set", "headings", "tables",
+COLUMNS = ["file", "status", "seconds", "pages", "validated", "issues_left", "language_set", "title_set", "headings", "tables",
            "tables_with_headers", "figures", "pictures_found", "described", "placeholders_left", "pages_skipped",
            "drawn_chart_pages", "scanned_pages", "ocr_pages", "commit", "version", "model"]
 
@@ -71,6 +71,8 @@ def row_for(path, state, seconds):
            "placeholders_left": state.get("placeholders_pending", 0), "pages_skipped": _skipped_pages(state),
            "drawn_chart_pages": len(state.get("drawn_chart_pages", [])),
            "scanned_pages": len(state.get("scanned_pages", [])), "ocr_pages": len(state.get("ocr_pages", []))}
+    ids = [i["id"] for i in state.get("validator_issues", []) + state.get("agent_issues", [])]
+    row["issues_left"] = ";".join(ids)
     row.update(structure_stats(state["output_pdf"]))
     return row
 
