@@ -66,7 +66,7 @@ def test_a_link_on_no_words_gets_where_it_goes(tmp_path):
 def test_an_untagged_link_gets_a_link_tag_and_a_tagged_one_in_a_table_stays(tmp_path):
     path = _pdf(tmp_path, [([70, 690, 300, 715], _web("https://a.org")), ([70, 400, 200, 420], _web("https://b.org"))],
                 tagged_in_table=True)
-    assert tag_untagged_links(path) == 1
+    assert tag_untagged_links(path)[0] == 1
     with pikepdf.open(path) as pdf:
         tree = pikepdf.NumberTree(pdf.Root.StructTreeRoot.ParentTree)
         first, second = pdf.pages[0].Annots
@@ -75,4 +75,36 @@ def test_an_untagged_link_gets_a_link_tag_and_a_tagged_one_in_a_table_stays(tmp_
         new = tree[int(second.StructParent)]
         assert new.S == "/Link" and new.K.Obj.objgen == second.objgen and new.P.S == "/Document"
         assert int(pdf.Root.StructTreeRoot.ParentTreeNextKey) == 2
-    assert tag_untagged_links(path) == 0
+    assert tag_untagged_links(path)[0] == 0
+
+
+def test_a_new_link_tag_sits_where_the_link_is_in_reading_order(tmp_path):
+    pdf = pikepdf.new()
+    page = pdf.add_blank_page(page_size=(612, 792))
+    page.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=pikepdf.Dictionary(
+        Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica)))
+    page.Contents = pdf.make_stream(b"/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (First paragraph) Tj ET EMC "
+                                    b"/P <</MCID 1>> BDC BT /F1 12 Tf 72 600 Td (Second one) Tj ET EMC")
+    link = lambda rect: pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link,
+                                                             Rect=rect, A=pikepdf.Dictionary(URI="https://a.org")))
+    page.Annots = pikepdf.Array([link([70, 690, 200, 715]), link([70, 20, 200, 40])])   # on the first words; footer
+    document = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document))
+    first, second = (pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=document,
+                                                          Pg=page.obj, K=mcid)) for mcid in (0, 1))
+    second.S = pikepdf.Name.Link                               # words already tagged as a link, the link not in it
+    document.K = pikepdf.Array([first, second])
+    page.StructParents = 0
+    pdf.Root.StructTreeRoot = pdf.make_indirect(pikepdf.Dictionary(
+        Type=pikepdf.Name.StructTreeRoot, K=document, ParentTreeNextKey=1,
+        ParentTree=pdf.make_indirect(pikepdf.Dictionary(Nums=[0, pikepdf.Array([first, second])]))))
+    document.P = pdf.Root.StructTreeRoot
+    path = str(tmp_path / "f.pdf")
+    pdf.save(path)
+    assert tag_untagged_links(path) == (2, [])                 # both placed, none at the end of the document
+    with pikepdf.open(path) as pdf:
+        first, second = pdf.Root.StructTreeRoot.K.K
+        assert first.K[0] == 0 and first.K[1].S == "/Link"     # right after the words it sits on
+        assert second.K[0] == 1 and second.K[1].Type == "/OBJR"   # the footer link: after the last text above it,
+        footer = pdf.pages[0].Annots[1]                            # which is a Link tag, so it joins that tag
+        assert pikepdf.NumberTree(pdf.Root.StructTreeRoot.ParentTree)[int(footer.StructParent)].objgen == second.objgen
+
