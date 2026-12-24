@@ -32,6 +32,13 @@ def test_asks_for_json_in_the_schema_shape_with_no_randomness_and_no_streaming()
     assert request["options"]["temperature"] == 0
 
 
+def test_caps_the_answer_length_so_a_runaway_answer_stops():
+    with FakeOllama(answer=json.dumps(GOOD)) as fake:
+        ask_chart_data(IMAGE, host=fake.url)
+        request = fake.last_request
+    assert request["options"]["num_predict"] == 1024
+
+
 def test_the_prompt_asks_for_data_not_a_description():
     with FakeOllama(answer=json.dumps(GOOD)) as fake:
         ask_chart_data(IMAGE, host=fake.url)
