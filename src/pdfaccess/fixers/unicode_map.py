@@ -9,11 +9,17 @@ PDFs leave it out. This fixer adds one, working out the characters from the best
   2. The font's built-in encoding, read from the embedded font file (Type 1 or CFF), for fonts with no encoding.
   3. The embedded font's own tables: TrueType cmap and glyph names. This also covers Identity-H fonts, where the
      character code is a glyph number.
+  4. For a "Symbol" font with neither (Word embeds it so), the Windows Symbol font, but only for glyphs whose
+     outline is exactly the same as that font's glyph with the same number.
+
+Separately, a map that covers codes with one range wider than the PDF rules allow (OCR text layers write
+<0000> <FFFF>) is split into ranges a reader can follow.
 
 If none of these gives an answer for a code, that code is left out. We never invent a character, because a made-up
 map would pass the validator while the screen reader reads rubbish. Fonts with no usable source stay as they were.
 """
 import io
+import os
 import re
 from fontTools.agl import toUnicode as _agl_to_unicode
 from fontTools.encodings.StandardEncoding import StandardEncoding
@@ -21,7 +27,9 @@ from fontTools.ttLib import TTFont
 
 import pikepdf
 
-from .tex_names import BLANK_NAMES, CMEX_LAYOUT, TEX_NAMES
+from pypdf._codecs import _symbol_encoding
+
+from .tex_names import BLANK_NAMES, CMEX_LAYOUT, CMSY_LAYOUT, PI_NAMES, TEX_NAMES
 
 INVALID = {"", "\x00", "\ufeff", "\ufffe"}               # values the rule rejects outright
 BAD = INVALID | {"\ufffd"}                                   # and the "unknown character" mark, which we replace when we can
@@ -42,6 +50,8 @@ def _name_to_text(name):
         return " "
     if name in TEX_NAMES:
         return TEX_NAMES[name]
+    if name in PI_NAMES:
+        return PI_NAMES[name]
     text = _agl_to_unicode(name)
     if text in BAD:
         match = _SIZE_SUFFIX.fullmatch(name)                    # a bracket in a bigger size is still that bracket
@@ -246,11 +256,14 @@ def _simple_font_mapping(font):
         if tt is not None:
             for code, text in _tt_simple_codes(tt).items():
                 mapping.setdefault(code, text)
-    if re.search(r"cmex|math(s)?_?extension", str(font.get("/BaseFont", "")).lower()):
-        for code, name in CMEX_LAYOUT.items():                  # a TeX math extension font: use its standard layout
-            if code not in mapping or mapping[code] in BAD:
-                mapping[code] = _name_to_text(name)
-    return {c: t for c, t in mapping.items() if c in wanted and t not in BAD}
+    mapping = {c: t for c, t in mapping.items() if c in wanted}
+    name = str(font.get("/BaseFont", "")).lower()
+    for pattern, layout in ((r"cmex|math(s)?_?extension", CMEX_LAYOUT), (r"cmsy|math(s)?_?symbols", CMSY_LAYOUT)):
+        if re.search(pattern, name):
+            for code, glyph in layout.items():                  # a TeX math font: use its standard layout
+                if code not in mapping or mapping[code] in BAD:
+                    mapping[code] = _name_to_text(glyph)       # also below /FirstChar: some producers draw code 0
+    return {c: t for c, t in mapping.items() if t not in BAD}
 
 
 def _cid_font_mapping(font):
@@ -281,6 +294,8 @@ def _cid_font_mapping(font):
             gid_text = {g: _name_to_text(n) for g, n in enumerate(top.charset)}
         except Exception:
             return None
+    if not gid_text and kind == "truetype" and str(cid.get("/BaseFont", "")).endswith("Symbol"):
+        gid_text = _symbol_by_outline(data)
     if not gid_text:
         return None
     c2g = cid.get("/CIDToGIDMap")
@@ -294,6 +309,55 @@ def _cid_font_mapping(font):
     else:
         mapping = {g: t for g, t in gid_text.items() if t}
     return {c: t for c, t in mapping.items() if t not in BAD}, 2
+
+
+def _symbol_by_outline(data):
+    """{glyph id: text} for an embedded Symbol font with no cmap and no glyph names. Word subsets the Windows Symbol
+    font keeping its glyph numbers, so a glyph whose outline is exactly the Windows font's glyph with the same number
+    is that glyph. Its code in the Windows font gives the character by the Adobe Symbol encoding."""
+    path = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "symbol.ttf")
+    sub, ref = _truetype(data), (_truetype(open(path, "rb").read()) if os.path.exists(path) else None)
+    if sub is None or ref is None:
+        return {}
+    out = {}
+    try:
+        names, ref_names = sub.getGlyphOrder(), ref.getGlyphOrder()
+        codes = {name: code for code, name in _tt_cmap_tables(ref).get((3, 0), {}).items()}
+        for gid in range(1, min(len(names), len(ref_names))):
+            a, b = sub["glyf"][names[gid]], ref["glyf"][ref_names[gid]]
+            code = codes.get(ref_names[gid], 0) & 0xFF
+            if a.numberOfContours and code >= 0x20 and _symbol_encoding[code] and \
+                    a.getCoordinates(sub["glyf"])[0] == b.getCoordinates(ref["glyf"])[0]:
+                out[gid] = _symbol_encoding[code]
+    except Exception:
+        return {}
+    return out
+
+
+def _split_wide_ranges(stream):
+    """Fixed map bytes when a bfrange covers codes that differ in more than the last byte (the PDF rules forbid it,
+    and readers then get the high codes wrong), else None. The range is split into one range per last-byte block;
+    pieces that would map to half of a surrogate pair, which is not a character, are dropped."""
+    text = bytes(stream.read_bytes()).decode("latin-1")
+    blocks = " ".join(re.findall(r"beginbfrange(.*?)endbfrange", text, re.S))
+    if re.search(r"\[", blocks):
+        return None                                             # ranges with a list of characters: leave alone
+    entries = re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]{4})>", blocks)
+    if not any(len(lo) > 2 and lo[:-2] != hi[:-2] for lo, hi, _ in entries):
+        return None
+    width, ranges = len(entries[0][0]), []
+    for lo, hi, dst in entries:
+        start, end, value = int(lo, 16), int(hi, 16), int(dst, 16)
+        while start <= end:
+            stop = min(end, start | 0xFF, start + 0xFF - (value & 0xFF))
+            if not 0xD800 <= value <= 0xDFFF:
+                ranges.append(f"<{start:0{width}X}> <{stop:0{width}X}> <{value:04X}>")
+            value += stop - start + 1
+            start = stop + 1
+    blocks = "".join(f"{len(ranges[i:i + 100])} beginbfrange\n" + "\n".join(ranges[i:i + 100]) + "\nendbfrange\n"
+                     for i in range(0, len(ranges), 100))
+    text = re.sub(r"\d+\s+beginbfrange.*?endbfrange\s*", "", text, flags=re.S)
+    return text.replace("endcmap", blocks + "endcmap", 1).encode("latin-1")
 
 
 def _read_existing_map(stream):
@@ -315,14 +379,16 @@ def _read_existing_map(stream):
             code_len = code_len or len(src) // 2
             mapping[int(src, 16)] = uni(dst)
     for block in re.findall(r"beginbfrange(.*?)endbfrange", text, re.S):
-        for lo, hi, dst in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", block):
+        arrays = r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[(.*?)\]"
+        for lo, hi, dst in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>",
+                                      re.sub(arrays, " ", block, flags=re.S)):   # not the codes inside a list
             code_len = code_len or len(lo) // 2
             base = uni(dst)
             if not base:
                 continue
             for i, code in enumerate(range(int(lo, 16), min(int(hi, 16), int(lo, 16) + 65535) + 1)):
                 mapping[code] = base[:-1] + chr(ord(base[-1]) + i)
-        for lo, hi, arr in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*\[(.*?)\]", block, re.S):
+        for lo, hi, arr in re.findall(arrays, block, re.S):
             code_len = code_len or len(lo) // 2
             for i, dst in enumerate(re.findall(r"<([0-9A-Fa-f]*)>", arr)):
                 mapping[int(lo, 16) + i] = uni(dst)
@@ -339,6 +405,12 @@ def add_missing_unicode_maps(path):
                 continue
             subtype = str(obj.get("/Subtype"))
             try:
+                if "/ToUnicode" in obj:
+                    split = _split_wide_ranges(obj["/ToUnicode"])
+                    if split:
+                        obj["/ToUnicode"] = pdf.make_stream(split)
+                        fixed += 1
+                        continue
                 if subtype in ("/Type1", "/MMType1", "/TrueType"):
                     mapping, code_bytes = _simple_font_mapping(obj), 1
                 elif subtype == "/Type0":

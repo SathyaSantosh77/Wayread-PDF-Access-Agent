@@ -101,7 +101,8 @@ def run_batch(folder, out_dir, runner, recursive=True, progress=None, **options)
             rows.append(row_for(path, state, time.time() - started))
         except Exception as error:
             rows.append({"file": os.path.basename(path), "status": f"error: {error}", "seconds": round(time.time() - started, 1)})
-    stamp = {"commit": _commit(), "version": __version__, "model": options.get("model") or DEFAULT_MODEL}
+    model = "" if options.get("describe") is False else options.get("model") or DEFAULT_MODEL
+    stamp = {"commit": _commit(), "version": __version__, "model": model}
     for row in rows:
         row.update(stamp)
     return rows
