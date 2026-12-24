@@ -79,7 +79,7 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
         "model": model,
         "stream": False,
         "format": SCHEMA,
-        "options": {"temperature": 0},
+        "options": {"temperature": 0, "num_predict": 1024},
         "messages": [{"role": "user", "content": PROMPT, "images": [image_text]}],
     }
 
