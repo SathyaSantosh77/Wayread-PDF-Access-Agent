@@ -62,6 +62,15 @@ TEX_NAMES = {
     "sharp": "♯",
     # AMS symbols (MSAM, MSBM)
     "squaresolid": "■",
+    # Not mapped on purpose: "bracehtipdownleft", "bracehtipdownright", "bracehtipupleft", "bracehtipupright".
+    # They are the four pieces TeX builds a horizontal brace (overbrace, underbrace) from. The same piece is the end
+    # of one kind of brace and the middle of the other, and Unicode has no characters for the pieces, so no single
+    # character is honest for them.
+}
+
+# Glyph names some symbol ("pi") fonts use, checked against the glyph's own outline.
+PI_NAMES = {
+    "H17074": "▼",           # Linotype Universal Pi: the outline is a solid triangle pointing down (IRS forms)
 }
 
 # glyph names that stand for a blank: they draw nothing, so a space is the honest reading
@@ -77,4 +86,14 @@ CMEX_LAYOUT = {
     20: "bracketleftbigg", 21: "bracketrightbigg", 22: "floorleftbigg", 23: "floorrightbigg", 24: "ceilingleftbigg",
     25: "ceilingrightbigg", 26: "braceleftbigg", 27: "bracerightbigg", 28: "angbracketleftbigg",
     29: "angbracketrightbigg", 30: "slashbigg", 31: "backslashbigg",
+}
+
+# CMSY10 (TeX math symbols font): codes 0 to 31, which producers also rename "C0" and so on.
+CMSY_LAYOUT = {
+    0: "minus", 1: "periodcentered", 2: "multiply", 3: "asteriskmath", 4: "divide", 5: "diamondmath",
+    6: "plusminus", 7: "minusplus", 8: "circleplus", 9: "circleminus", 10: "circlemultiply", 11: "circledivide",
+    12: "circledot", 13: "circlecopyrt", 14: "openbullet", 15: "bullet", 16: "equivasymptotic", 17: "equivalence",
+    18: "reflexsubset", 19: "reflexsuperset", 20: "lessequal", 21: "greaterequal", 22: "precedesequal",
+    23: "followsequal", 24: "similar", 25: "approxequal", 26: "propersubset", 27: "propersuperset", 28: "lessmuch",
+    29: "greatermuch", 30: "precedes", 31: "follows",
 }

@@ -129,3 +129,51 @@ def test_replacement_character_entries_are_kept_unless_we_know_better(tmp_path):
     add_missing_unicode_maps(path)
     m = _maps(path)[0]
     assert m[0x41] == "A" and m[0x5A] == "Z"                  # we could work out the real characters
+
+
+def test_maths_symbols_font_with_meaningless_names_uses_the_standard_layout(tmp_path):
+    path = _save(tmp_path, lambda p: _font(p, BaseFont=pikepdf.Name("/TeX_CM_Maths_Symbols"), FirstChar=1, LastChar=20))
+    add_missing_unicode_maps(path)
+    m = _maps(path)[0]
+    assert m[0] == "−" and m[20] == "≤"                       # code 0 is mapped too: producers draw it below /FirstChar
+
+
+def test_brace_pieces_stay_unmapped_and_a_checked_pi_glyph_is_mapped():
+    from pdfaccess.fixers.unicode_map import _name_to_text
+    assert _name_to_text("bracehtipdownleft") == "" and _name_to_text("bracehtipupright") == ""
+    assert _name_to_text("H17074") == "▼"
+
+
+def test_a_list_in_a_range_is_read_as_a_list(tmp_path):
+    cmap = b"begincmap 1 beginbfrange <01> <03> [<0041> <0042> <0043>] endbfrange endcmap"
+    path = _save(tmp_path, lambda p: _font(p, ToUnicode=p.make_stream(cmap)))
+    assert _maps(path)[0] == {1: "A", 2: "B", 3: "C"}         # not "<0041> <0042> <0043>" read as a range
+
+
+def test_a_range_wider_than_one_byte_block_is_split(tmp_path):
+    cmap = (b"begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0000> <FFFF> <0000> "
+            b"endbfrange endcmap")
+    path = _save(tmp_path, lambda p: _font(p, Subtype=pikepdf.Name.Type0, ToUnicode=p.make_stream(cmap)))
+    assert add_missing_unicode_maps(path) == 1
+    with pikepdf.open(path) as pdf:
+        text = bytes(pdf.Root.Keep[0].ToUnicode.read_bytes()).decode()
+    assert "<2000> <20FF> <2000>" in text and "<0000> <FFFF>" not in text.split("endcodespacerange")[1]
+    m = _maps(path)[0]
+    assert m[0x2014] == "—" and 0xD800 not in m               # half a surrogate pair is not a character
+
+
+def test_symbol_font_without_cmap_is_read_by_comparing_outlines():
+    import io
+    import os
+    import pytest
+    from fontTools.ttLib import TTFont
+    from pdfaccess.fixers.unicode_map import _symbol_by_outline
+    path = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "symbol.ttf")
+    if not os.path.exists(path):
+        pytest.skip("needs the Windows Symbol font")
+    font = TTFont(path)
+    bullet = font.getGlyphOrder().index("uniF0B7")
+    del font["cmap"]                                         # as Word embeds it: no cmap
+    data = io.BytesIO()
+    font.save(data)
+    assert _symbol_by_outline(data.getvalue())[bullet] == "•"

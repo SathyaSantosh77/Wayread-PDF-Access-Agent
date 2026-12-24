@@ -112,6 +112,7 @@ def test_every_row_says_which_code_and_model_made_it(tmp_path, monkeypatch):
     assert (row["commit"], row["version"], row["model"]) == ("abc1234", batch.__version__, "m")
     assert batch.run_batch(str(tmp_path), "out", runner)[0]["model"] == batch.DEFAULT_MODEL
     assert {"commit", "version", "model"} <= set(batch.COLUMNS)
+    assert batch.run_batch(str(tmp_path), "out", runner, describe=False)[0]["model"] == ""     # charts off: no model used
 
 
 def test_issues_left_lists_the_ids_only(tmp_path):
