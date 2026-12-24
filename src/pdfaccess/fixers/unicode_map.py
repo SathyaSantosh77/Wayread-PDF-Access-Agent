@@ -25,11 +25,13 @@ from fontTools.agl import toUnicode as _agl_to_unicode
 from fontTools.encodings.StandardEncoding import StandardEncoding
 from fontTools.ttLib import TTFont
 
+from fontTools.pens.recordingPen import RecordingPen
+
 import pikepdf
 
 from pypdf._codecs import _symbol_encoding
 
-from .tex_names import BLANK_NAMES, CMEX_LAYOUT, CMSY_LAYOUT, PI_NAMES, TEX_NAMES
+from .tex_names import BLANK_NAMES, BRACES, CMEX_LAYOUT, CMSY_LAYOUT, PI_NAMES, TEX_NAMES
 
 INVALID = {"", "\x00", "\ufeff", "\ufffe"}               # values the rule rejects outright
 BAD = INVALID | {"\ufffd"}                                   # and the "unknown character" mark, which we replace when we can
@@ -37,13 +39,15 @@ BAD = INVALID | {"\ufffd"}                                   # and the "unknown 
 
 # ---------------------------------------------------------------- glyph names and encodings
 
-_SIZE_SUFFIX = re.compile(r"(.+?)(bigg|Bigg|big|Big)$")
+_SIZE_SUFFIX = re.compile(r"(.+?)(bigg|Bigg|big|Big|A)$")      # "A": txfonts' alternate bracket pieces
 
 
 def _name_to_text(name):
     """Glyph name -> characters, or '' when the name carries no meaning (".notdef", "g12", "cid5", "C12"...)."""
     if not name or name.startswith("."):
         return ""
+    if "." in name:                                             # "summationtext.1" is a variant of "summationtext"
+        return _name_to_text(name.split(".")[0])
     if re.fullmatch(r"(g|gid|glyph|cid|index|G|C)\d+", name):
         return ""
     if name in BLANK_NAMES:
@@ -114,6 +118,11 @@ def _font_file(descriptor):
 
 def _builtin_encoding(kind, data):
     """{code: text} from the encoding stored inside a Type 1 or CFF font file."""
+    return {c: t for c, t in ((c, _name_to_text(n)) for c, n in _builtin_names(kind, data).items()) if t}
+
+
+def _builtin_names(kind, data):
+    """{code: glyph name} from the encoding stored inside a Type 1 or CFF font file."""
     names = {}
     try:
         if kind == "cff":
@@ -141,7 +150,92 @@ def _builtin_encoding(kind, data):
                     names[int(m.group(1))] = m.group(2).decode("latin-1")
     except Exception:
         return {}
-    return {c: t for c, t in ((c, _name_to_text(n)) for c, n in names.items()) if t}
+    return names
+
+
+def _glyph_names(font):
+    """{code: glyph name} of a simple font: the font file's own encoding, changed by the PDF's /Differences."""
+    names = _builtin_names(*_font_file(font.get("/FontDescriptor")))
+    enc, code = font.get("/Encoding"), 0
+    if isinstance(enc, pikepdf.Dictionary):
+        for item in enc.get("/Differences", []):
+            if isinstance(item, pikepdf.Name):
+                names[code] = str(item)[1:]
+                code += 1
+            else:
+                code = int(item)
+    return names
+
+
+def _brace_characters(pdf, font, pieces):
+    """{code: brace} for the pieces of horizontal braces ({code: piece name}). The pages are read to see which kind
+    of brace each piece is drawn in; a piece drawn in both kinds gets nothing."""
+    kinds = {}
+    for page in pdf.pages:
+        names = {str(k) for k, v in page.get("/Resources", {}).get("/Font", {}).items() if v.objgen == font.objgen}
+        if not names:
+            continue
+        drawn, current = [], None
+        for operands, op in pikepdf.parse_content_stream(page):
+            if str(op) == "Tf":
+                current = str(operands[0])
+            elif str(op) in ("Tj", "TJ", "'", '"') and current in names:
+                for item in (operands[0] if str(op) == "TJ" else operands[-1:]):
+                    if isinstance(item, pikepdf.String):
+                        drawn += [pieces[b] for b in bytes(item) if b in pieces]
+        i = 0
+        while i + 4 <= len(drawn):
+            brace = BRACES.get(tuple(drawn[i:i + 4]))
+            if brace:
+                for name in drawn[i:i + 4]:
+                    kinds.setdefault(name, set()).add(brace)
+            i += 4 if brace else 1
+    return {code: next(iter(kinds[name])) for code, name in pieces.items() if len(kinds.get(name, ())) == 1}
+
+
+def _outline(charstrings, name):
+    pen = RecordingPen()
+    charstrings[name].draw(pen)
+    return repr(pen.value)
+
+
+def _cff_top(data):
+    from fontTools.cffLib import CFFFontSet
+    cff = CFFFontSet()
+    cff.decompile(io.BytesIO(data), None)
+    return cff[cff.fontNames[0]]
+
+
+def _cid_by_sibling(pdf, font):
+    """Mapping for a CID font whose glyphs are only numbered, when the same font is also embedded in the document as
+    a simple font with meaningful glyph names: a glyph with exactly the same outline is the same character."""
+    cid = font["/DescendantFonts"][0]
+    kind, data = _font_file(cid.get("/FontDescriptor"))
+    if kind != "cff":
+        return None
+    base = re.sub(r"^/?([A-Z]{6}\+)?", "", str(cid.get("/BaseFont", "")))
+    known = {}
+    for other in pdf.objects:
+        if not isinstance(other, pikepdf.Dictionary) or other.get("/Type") != "/Font" or \
+                str(other.get("/Subtype")) != "/Type1" or re.sub(r"^/?([A-Z]{6}\+)?", "", str(other.get("/BaseFont"))) != base:
+            continue
+        other_kind, other_data = _font_file(other.get("/FontDescriptor"))
+        if other_kind != "cff":
+            continue
+        glyphs = _cff_top(other_data).CharStrings
+        for name in glyphs.keys():                              # its glyph names say what each glyph is
+            if _name_to_text(name):
+                known[_outline(glyphs, name)] = _name_to_text(name)
+    if not known:
+        return None
+    top = _cff_top(data)
+    mapping = {}
+    for gid, name in enumerate(top.charset):
+        code = int(name[3:]) if re.fullmatch(r"cid\d+", name) else gid
+        text = known.get(_outline(top.CharStrings, name))
+        if gid and text:
+            mapping[code] = text
+    return mapping, 2
 
 
 def _truetype(data):
@@ -413,13 +507,21 @@ def add_missing_unicode_maps(path):
                         continue
                 if subtype in ("/Type1", "/MMType1", "/TrueType"):
                     mapping, code_bytes = _simple_font_mapping(obj), 1
+                    pieces = {c: n for c, n in _glyph_names(obj).items() if n.startswith("bracehtip")}
+                    if pieces:
+                        for code, text in _brace_characters(pdf, obj, pieces).items():
+                            mapping.setdefault(code, text)
                 elif subtype == "/Type0":
                     result = _cid_font_mapping(obj)
+                    if not result or not result[0]:
+                        result = _cid_by_sibling(pdf, obj)
                     if result is None:
                         continue
                     mapping, code_bytes = result
+                elif subtype == "/Type3":                       # drawn glyphs: only the names the PDF itself gives
+                    mapping, code_bytes = {c: t for c, t in _pdf_encoding(obj)[1].items() if t}, 1
                 else:
-                    continue                                    # Type 3 and anything else: leave alone
+                    continue                                    # anything else: leave alone
                 existing = {}
                 if "/ToUnicode" in obj:
                     existing, code_bytes = _read_existing_map(obj["/ToUnicode"])

@@ -61,16 +61,29 @@ TEX_NAMES = {
     "weierstrass": "℘", "vector": "⃗", "dotlessj": "ȷ", "flat": "♭", "natural": "♮",
     "sharp": "♯",
     # AMS symbols (MSAM, MSBM)
-    "squaresolid": "■",
-    # Not mapped on purpose: "bracehtipdownleft", "bracehtipdownright", "bracehtipupleft", "bracehtipupright".
+    "squaresolid": "■", "square": "□", "notfollowsoreql": "⋡",
+    # accents and overlays (txfonts, Computer Modern): combining characters, like the wide accents above
+    "dotacc": "̇", "vec": "⃗", "suppress": "̷",
+    # Not in this table on purpose: "bracehtipdownleft", "bracehtipdownright", "bracehtipupleft", "bracehtipupright".
     # They are the four pieces TeX builds a horizontal brace (overbrace, underbrace) from. The same piece is the end
-    # of one kind of brace and the middle of the other, and Unicode has no characters for the pieces, so no single
-    # character is honest for them.
+    # of one kind of brace and the middle of the other, so no single character is honest for them. unicode_map.py
+    # works out per document which kind of brace each piece is drawn in (see BRACES below).
+}
+
+# The order TeX draws the four pieces of a horizontal brace in, and the brace that order makes.
+BRACES = {
+    ("bracehtipupleft", "bracehtipdownright", "bracehtipdownleft", "bracehtipupright"): "⏟",    # underbrace
+    ("bracehtipdownleft", "bracehtipupright", "bracehtipupleft", "bracehtipdownright"): "⏞",    # overbrace
 }
 
 # Glyph names some symbol ("pi") fonts use, checked against the glyph's own outline.
+# Linotype names a glyph by a catalogue number ("H17074"). Each one below was drawn and has an unmistakable shape.
 PI_NAMES = {
-    "H17074": "▼",           # Linotype Universal Pi: the outline is a solid triangle pointing down (IRS forms)
+    "H17074": "▼",           # Universal Pi: a solid triangle pointing down (IRS forms)
+    # Mathematical Pi (World Bank). H5007, a bar one em wide, is left out: em dash or a rule, the shape does not say.
+    "H11001": "+", "H11002": "−", "H11003": "×", "H11005": "=", "H9266": "π", "H11545": "+", "H11546": "−",
+    "H20898": "(", "H20899": ")", "H20900": "[", "H20901": "]", "H20907": "/", "H20862": "/",
+    "envelope": "✉",         # FontAwesome: an icon font names each icon by its meaning
 }
 
 # glyph names that stand for a blank: they draw nothing, so a space is the honest reading

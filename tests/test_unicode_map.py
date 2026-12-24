@@ -177,3 +177,68 @@ def test_symbol_font_without_cmap_is_read_by_comparing_outlines():
     data = io.BytesIO()
     font.save(data)
     assert _symbol_by_outline(data.getvalue())[bullet] == "•"
+
+
+def test_more_glyph_names_are_understood():
+    from pdfaccess.fixers.unicode_map import _name_to_text
+    assert _name_to_text("notfollowsoreql") == "⋡" and _name_to_text("square") == "□"
+    assert _name_to_text("dotacc") == "̇" and _name_to_text("envelope") == "✉"
+    assert _name_to_text("summationtext.1") == "∑"            # after a dot: only a variant
+    assert _name_to_text("parenlefttpA") == "⎛"               # txfonts' alternate piece
+    assert _name_to_text("H11005") == "=" and _name_to_text("H5007") == ""     # an unclear shape stays unmapped
+
+
+def test_type3_font_uses_only_the_names_in_differences(tmp_path):
+    enc = lambda p: pikepdf.Dictionary(Differences=[173, pikepdf.Name.angbracketleftbig])
+    path = _save(tmp_path, lambda p: _font(p, Subtype=pikepdf.Name.Type3, Encoding=enc(p), FirstChar=0, LastChar=200))
+    assert add_missing_unicode_maps(path) == 1
+    assert _maps(path)[0] == {173: "⟨"}
+
+
+def test_brace_pieces_get_the_brace_they_are_drawn_in(tmp_path):
+    pdf = pikepdf.new()
+    names = [pikepdf.Name(n) for n in ("/bracehtipdownleft", "/bracehtipdownright", "/bracehtipupleft",
+                                       "/bracehtipupright")]
+    font = _font(pdf, Encoding=pikepdf.Dictionary(Differences=[122] + names), FirstChar=122, LastChar=125)
+    page = pdf.add_blank_page()
+    page.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font))
+    page.Contents = pdf.make_stream(b"BT /F1 10 Tf (|{z}) Tj ET")   # TeX's underbrace order: 124 123 122 125
+    pdf.Root.Keep = pikepdf.Array([font])
+    path = str(tmp_path / "f.pdf")
+    pdf.save(path)
+    add_missing_unicode_maps(path)
+    assert _maps(path)[0] == {122: "⏟", 123: "⏟", 124: "⏟", 125: "⏟"}
+
+
+def _cff(glyphs):
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.t2CharStringPen import T2CharStringPen
+    fb = FontBuilder(1000, isTTF=False)
+    fb.setupGlyphOrder([".notdef"] + list(glyphs))
+    strings = {}
+    for name, size in {".notdef": 0, **glyphs}.items():
+        pen = T2CharStringPen(500, None)
+        if size:
+            pen.moveTo((0, 0)), pen.lineTo((size, 0)), pen.lineTo((size, size)), pen.closePath()
+        strings[name] = pen.getCharString()
+    fb.setupCFF("T", {}, strings, {})
+    return fb.font["CFF "].compile(fb.font)
+
+
+def test_numbered_glyphs_are_read_from_the_same_font_embedded_with_names(tmp_path):
+    def fonts(p):
+        descriptor = lambda data: p.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.FontDescriptor, FontFile3=p.make_stream(data, Subtype=pikepdf.Name.Type1C)))
+        named = _font(p, BaseFont=pikepdf.Name("/AAAAAA+Plain"), FontDescriptor=descriptor(_cff({"a": 100, "b": 200})))
+        cid = p.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.CIDFontType0,
+                                                 BaseFont=pikepdf.Name("/BBBBBB+Plain"),
+                                                 FontDescriptor=descriptor(_cff({"cid00007": 200}))))
+        return named, _font(p, Subtype=pikepdf.Name.Type0, Encoding=pikepdf.Name("/Identity-H"),
+                            DescendantFonts=[cid])
+    pdf = pikepdf.new()
+    pdf.add_blank_page()
+    pdf.Root.Keep = pikepdf.Array(list(fonts(pdf)))
+    path = str(tmp_path / "f.pdf")
+    pdf.save(path)
+    add_missing_unicode_maps(path)
+    assert _maps(path)[1] == {7: "b"}                          # same outline as the glyph named "b"
