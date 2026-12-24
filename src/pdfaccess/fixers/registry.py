@@ -6,6 +6,7 @@ then add one line to REGISTRY. validate marks the rule as fixable, and the repai
 from .cidset import remove_bad_cidsets
 from .control_codes import map_control_codes_to_space
 from .embed_fonts import embed_standard_fonts
+from .links import add_link_descriptions, tag_untagged_links
 from .small_fixes import add_identity_cid_to_gid_map, name_unnamed_layer_configs, remove_bad_charsets
 from .unicode_map import add_missing_unicode_maps
 
@@ -19,4 +20,7 @@ REGISTRY = {
     "7.21.8-1": ("control codes drawn as missing glyphs", map_control_codes_to_space),
     "7.21.4.1-2": ("control codes drawn as missing glyphs", map_control_codes_to_space),
     "7.21.7-1": ("fonts without a Unicode map", add_missing_unicode_maps),
+    "7.18.5-2": ("links without a description", add_link_descriptions),
+    "7.18.1-2": ("links without a description", add_link_descriptions),
+    "7.18.5-1": ("links without a tag", tag_untagged_links),
 }
