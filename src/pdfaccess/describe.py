@@ -511,8 +511,13 @@ def ai_description(text, printed=()):
                    for n in numbers)
 
     sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z])", str(text or "").strip())    # "U.S. military" stays one sentence
-    kept = " ".join(_NUMBER_IN_TEXT.sub(say, s) for s in sentences if s and checked(s)).split()
+    kept = [_NUMBER_IN_TEXT.sub(say, s) for s in sentences if s and checked(s)]
     if not kept:
         return None
-    words = " ".join(kept[:AI_DESCRIPTION_WORDS])
+    whole = []                                       # the full sentences that fit in 40 words
+    for sentence in kept:
+        if len(" ".join(whole + [sentence]).split()) > AI_DESCRIPTION_WORDS:
+            break
+        whole.append(sentence)
+    words = " ".join(whole) or " ".join(kept[0].split()[:AI_DESCRIPTION_WORDS])   # one long sentence: cut it
     return f"{AI_DESCRIPTION} {words if words[-1] in '.!?' else words + '.'}"
