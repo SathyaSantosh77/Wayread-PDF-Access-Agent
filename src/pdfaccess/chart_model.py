@@ -57,7 +57,7 @@ SCHEMA = {
 
 PROMPT = (
     "Read the data in this chart image and reply with JSON only. "
-    "description: one or two short sentences saying in words what the chart shows, with no numbers. "
+    "description: one or two short sentences, at most 40 words, saying in words what the chart shows, with no numbers. "
     "type: the kind of chart; table for a picture of a table; unknown for anything else. "
     'title, x_label, y_label: the title and axis titles printed on the chart, or "". '
     'unit: the sign printed with the values, or "". '

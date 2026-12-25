@@ -92,3 +92,9 @@ def test_a_line_that_skips_every_other_quarter_says_points_may_be_missing():
     assert SKIPPED_SENTENCE in describe(dict(line, categories=["2010 Q1", "2010 Q3", "2011 Q1", "2011 Q3"]))
     assert SKIPPED_SENTENCE not in describe(dict(line, categories=["2010 Q1", "2010 Q2", "2010 Q3", "2010 Q4"]))
     assert SKIPPED_SENTENCE not in describe(dict(line, categories=["2000", "2002", "2004", "2006"]))
+
+
+def test_a_long_description_stops_at_its_last_full_sentence_within_40_words():
+    from pdfaccess.describe import ai_description
+    first = "Sales " + "rose " * 20 + "fast."
+    assert ai_description(first + " Then " + "they fell " * 15 + "slowly.") == "AI description. " + first
