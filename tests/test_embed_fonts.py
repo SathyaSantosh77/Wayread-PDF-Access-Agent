@@ -176,3 +176,10 @@ def test_an_opentype_file_labelled_bare_cff_gets_its_cff_table(tmp_path):
     with pikepdf.open(path) as pdf:
         data = pdf.Root.Keep.DescendantFonts[0].FontDescriptor.FontFile3.read_bytes()
     assert data == TTFont(io.BytesIO(otf.getvalue())).reader["CFF "]                      # the bare CFF, same glyphs
+
+
+def test_a_font_makers_label_does_not_hide_the_family():
+    assert classify("/HelveticaLTStd-Roman") == ("sans", False, False)
+    assert classify("/HelveticaLTStd-Bold") == ("sans", True, False)
+    assert classify("/TimesLTPro-Italic") == ("serif", False, True)
+    assert classify("/HelveticaNeueLTStd-Roman") is None              # a different design stays a fallback
