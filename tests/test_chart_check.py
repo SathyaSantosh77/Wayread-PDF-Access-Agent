@@ -154,3 +154,15 @@ def test_a_broken_picture_means_none_and_no_crash(picture):
 def test_odd_data_never_raises():
     for data in [{}, {"values": "x"}, {"series": [None, {"values": None}]}, {"points": [None, [1]]}, {"unit": 5}]:
         assert verify_chart(LABELLED, data)["verified"] in (True, False, None)
+
+
+def test_a_value_a_little_off_a_printed_number_is_near_but_an_exact_one_is_not():
+    from pdfaccess.chart_check import near
+    assert near(2.7, [2.6, 9.2]) and not near(2.6, [2.6, 9.2]) and not near(4, [2.6, 9.2])
+
+
+@needs_tesseract
+def test_a_value_a_little_off_is_said_with_around_and_needs_no_estimate_sentence():
+    data = verify_chart(LABELLED, dict(BAR, values=["17%", "22%", "9.5%"]))       # printed 17.75%: 4% off
+    assert data["around"] == [17] and data["all_checked"] is True
+    assert "around 17 percent" in describe(data) and ESTIMATE_SENTENCE not in describe(data)

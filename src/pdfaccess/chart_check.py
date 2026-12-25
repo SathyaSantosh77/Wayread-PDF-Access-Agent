@@ -20,6 +20,7 @@ from .table_grid import find_tesseract
 MATCH_SHARE = 0.9          # this share of the model's values must be printed for "verified"
 PRINTED_SHARE = 0.6        # fewer printed numbers than this share of the values: nothing to check against
 CLOSE = 0.01               # a printed number agrees with a value within 1% of itself
+NEAR = 0.05                # ... and is near it within 5%: the value is said with "around"
 SCALE = 3                  # pictures are enlarged 3 times: chart labels are small (2 times missed many on ChartQA)
 LARGEST_SIDE = 4000        # ... but never beyond this many pixels, to keep Tesseract fast
 ALIGN = 6                  # pixels (in the enlarged picture): numbers this close in line are one axis
@@ -183,6 +184,20 @@ def match_count(values, printed):
     return sum(place(i, set()) for i in range(len(values)))
 
 
+def _usable(data, printed):
+    """The printed numbers that can be values: not on an axis scale, and not a label (a year under a bar)."""
+    scale = axis_scales(printed)
+    labels = {str(c).strip() for c in (data.get("categories") or data.get("labels") or [])}
+    usable = [(n, u) for i, (n, u, _b) in enumerate(printed) if i not in scale]
+    return [(n, u) for n, u in usable if str(n) not in labels]
+
+
+def near(value, printed_numbers):
+    """True when the value is within 5% of a printed number, but not the same number (see agrees)."""
+    return not any(agrees(value, p) for p in printed_numbers) and \
+        any(p and abs(value - p) <= NEAR * abs(p) for p in printed_numbers)
+
+
 def check_chart(data, printed):
     """(verified, details) for one chart. printed = read_printed_numbers(...) (None = could not read)."""
     values = _model_values(data)
@@ -191,9 +206,7 @@ def check_chart(data, printed):
     if not values:
         return None, "no values to check"
     scale = axis_scales(printed)
-    labels = {str(c).strip() for c in (data.get("categories") or data.get("labels") or [])}
-    usable = [(n, u) for i, (n, u, _b) in enumerate(printed) if i not in scale]
-    usable = [(n, u) for n, u in usable if str(n) not in labels]      # a year under a bar is a label, not a value
+    usable = _usable(data, printed)
     if len(usable) < PRINTED_SHARE * len(values):
         return None, f"only {len(usable)} printed numbers for {len(values)} values ({len(scale)} on an axis scale)"
     matched = match_count(values, usable)
@@ -204,7 +217,13 @@ def check_chart(data, printed):
 def verify_chart(png_bytes, data):
     """A copy of data with data["verified"] = True, False or None, and data["verified_detail"]. Never raises."""
     try:
-        verified, detail = check_chart(data, read_printed_numbers(png_bytes))
+        printed = read_printed_numbers(png_bytes)
+        verified, detail = check_chart(data, printed)
+        numbers = [n for n, _u in _usable(data, printed or [])]
     except Exception as error:                        # never block the description on the check
-        verified, detail = None, f"the check failed ({type(error).__name__})"
-    return dict(data, verified=verified, verified_detail=detail)
+        verified, detail, numbers = None, f"the check failed ({type(error).__name__})", []
+    values = [v for v, _u in _model_values(data)]
+    around = [v for v in values if near(v, numbers)]
+    # every value printed or near a printed number: "around" already says which are a little off
+    checked = bool(values) and all(v in around or any(agrees(v, p) for p in numbers) for v in values)
+    return dict(data, verified=verified, verified_detail=detail, printed=numbers, around=around, all_checked=checked)
