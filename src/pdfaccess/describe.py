@@ -13,6 +13,7 @@ _CURRENCY = "$€£¥"
 ESTIMATE_SENTENCE = "These values are estimates read from the picture and may be a little off."
 
 UNIT_WORDS = {"%": "percent", "$": "dollars", "€": "euros", "£": "pounds", "¥": "yen"}
+_SCALE = re.compile(r"\b(thousand|million|billion|trillion)s?\b", re.IGNORECASE)
 
 
 def parse_number_unit(value):
@@ -86,6 +87,10 @@ def _with_numbers(data):
     if len(found) > 1 or (stated and found and found != {stated}):
         raise ValueError("the values carry different units, so the numbers cannot be read with confidence")
     data["unit"] = stated or (found.pop() if found else None)
+    # "Expenditure in billion GBP": a money unit keeps its size, so 5.7 is said "5.7 billion pounds"
+    sizes = [_SCALE.search(str(data.get(axis) or "")) for axis in ("y_label", "x_label")]
+    size = next((found.group(1).lower() for found in sizes if found), None)
+    data["unit_size"] = size if data["unit"] in UNIT_WORDS and data["unit"] != "%" else None
     return data
 
 
@@ -93,6 +98,8 @@ def _amount(number, data):
     """A number as a sentence says it, with the chart's unit: "17.75 percent", "1234 dollars", or just "12"."""
     unit = data.get("unit")
     shown = _around(number, data) + _show(number)
+    if data.get("unit_size"):
+        shown += " " + data["unit_size"]
     return f"{shown} {UNIT_WORDS[unit]}" if unit in UNIT_WORDS else shown
 
 
