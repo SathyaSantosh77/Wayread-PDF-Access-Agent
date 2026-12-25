@@ -10,6 +10,7 @@ from .forms import split_form_tags, tag_form_fields
 from .glyph_widths import fix_glyph_widths
 from .headings import fix_heading_levels
 from .links import add_link_descriptions, tag_untagged_links
+from .repeated_forms import copy_repeated_forms
 from .small_fixes import add_identity_cid_to_gid_map, fill_file_names, name_unnamed_layer_configs, remove_bad_charsets, show_layers
 from .tables import fix_overlapping_cells, fix_table_rows
 from .unicode_map import add_missing_unicode_maps
@@ -32,6 +33,7 @@ REGISTRY = {
     "7.4.2-1": ("heading levels that skip", fix_heading_levels),
     "7.21.5-1": ("glyph widths that disagree with the font", fix_glyph_widths),
     "7.2-15": ("overlapping table cells", fix_overlapping_cells),
+    "7.20-2": ("drawing blocks with tags drawn more than once", copy_repeated_forms),
     "7.2-41": ("table rows of different widths", fix_table_rows),
     "7.2-42": ("table rows of different widths", fix_table_rows),
     "7.2-43": ("table rows of different widths", fix_table_rows),
