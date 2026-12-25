@@ -1,7 +1,7 @@
 """Tests for the table row fixer. The PDFs are built here, so no sample file is needed."""
 import pikepdf
 
-from pdfaccess.fixers.tables import fix_table_rows
+from pdfaccess.fixers.tables import fix_overlapping_cells, fix_table_rows
 
 # column x positions of a 3-column table, and the rows as (y, [(x, text)]): a title, a header, a short row, a note
 ROWS = [(700, [(72, "Table 1: Loans")]), (680, [(72, "Loan"), (200, "Rate"), (330, "Limit")]),
@@ -66,3 +66,29 @@ def test_a_short_row_whose_column_is_not_clear_is_left_alone(tmp_path):
     path = _pdf(tmp_path, rows)                                 # both cells sit under the last column
     assert fix_table_rows(path) == 0
     assert _shape(path) == [["x", "x", "x"], ["x", "x"]]
+
+
+def _spans(path, spans):
+    """Give cells spans: {(row, cell): {"/ColSpan": n} or {"/RowSpan": n}}. Returns the spans after fixing."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        rows = pdf.Root.StructTreeRoot.K.K[0].K
+        for (r, c), span in spans.items():
+            rows[r].K[c].A = pikepdf.Dictionary({"/O": pikepdf.Name.Table, **span})
+        pdf.save(path)
+    fixed = fix_overlapping_cells(path)
+    with pikepdf.open(path) as pdf:
+        rows = pdf.Root.StructTreeRoot.K.K[0].K
+        return fixed, {(r, c): dict(rows[r].K[c].A) for r, c in spans}
+
+
+def test_a_colspan_that_runs_into_a_rowspan_is_trimmed_by_where_the_text_sits(tmp_path):
+    # "Rate" spans two rows; below it, "Direct" claims two columns but its text stops before the Rate column
+    rows = [(680, [(72, "Loan"), (200, "Rate")]), (660, [(72, "Direct")])]
+    fixed, spans = _spans(_pdf(tmp_path, rows), {(0, 1): {"/RowSpan": 2}, (1, 0): {"/ColSpan": 2}})
+    assert fixed == 1 and spans[(1, 0)]["/ColSpan"] == 1 and spans[(0, 1)]["/RowSpan"] == 2
+
+
+def test_when_the_lower_cell_reaches_the_column_the_rowspan_is_trimmed(tmp_path):
+    rows = [(680, [(72, "Loan"), (200, "Rate")]), (660, [(72, "A note that runs right across the table")])]
+    fixed, spans = _spans(_pdf(tmp_path, rows), {(0, 1): {"/RowSpan": 2}, (1, 0): {"/ColSpan": 2}})
+    assert fixed == 1 and spans[(0, 1)]["/RowSpan"] == 1 and spans[(1, 0)]["/ColSpan"] == 2
