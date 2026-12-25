@@ -176,7 +176,7 @@ L  (page 1)
 | **PDF editing** | pikepdf, pypdf, pdfplumber, Pillow |
 | **Tagging** | OpenDataLoader PDF (Java) |
 | **Checking** | veraPDF 1.28 (PDF/UA-1) |
-| **Fonts** | fontTools; Liberation and DejaVu fonts shipped for embedding |
+| **Fonts** | fontTools; Liberation, DejaVu and URW (ZapfDingbats, Symbol) fonts shipped for embedding. The two URW font files in `fonts/urw/` (D050000L, StandardSymbolsPS) come unmodified from Artifex's [urw-base35-fonts](https://github.com/ArtifexSoftware/urw-base35-fonts) under AGPL-3.0 with the font embedding exception; see `fonts/urw/LICENSE` and `COPYING` |
 | **OCR** | OCRmyPDF, Tesseract, Ghostscript |
 | **Chart model** | Ollama, `qwen3-vl:4b-instruct` (local) |
 | **Window** | wxPython, packaged with PyInstaller |
@@ -197,7 +197,7 @@ src/pdfaccess/
   fixers/                # one repair per veraPDF rule
     registry.py          #   rule id -> fixer (adding a fixer is one line)
     cidset.py, unicode_map.py, embed_fonts.py, small_fixes.py, control_codes.py, tex_names.py
-  fonts/                 # Liberation and DejaVu fonts used for embedding
+  fonts/                 # Liberation and DejaVu fonts used for embedding; urw/ holds the URW fonts for ZapfDingbats and Symbol
   describe.py            # sentences for charts and tables, written by code
   chart_model.py         # the only code that talks to the local model (DEFAULT_MODEL, the JSON schema)
   chart_check.py         # checks the model's numbers against numbers printed on the chart

@@ -30,7 +30,7 @@ pdfaccess = "pdfaccess.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pdfaccess = ["assets/*", "fonts/*"]
+pdfaccess = ["assets/*", "fonts/*", "fonts/urw/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

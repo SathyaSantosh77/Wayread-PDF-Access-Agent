@@ -17,6 +17,7 @@ pyinstaller --noconfirm --clean --windowed --name PDFAccess ^
   --collect-all wx ^
   --hidden-import wx.html2 ^
   --add-data "src\pdfaccess\assets;pdfaccess\assets" ^
+  --add-data "src\pdfaccess\fonts;pdfaccess\fonts" ^
   --icon src\pdfaccess\assets\icon.ico ^
   --hidden-import pdfaccess.cli ^
   packaging\gui_entry.py

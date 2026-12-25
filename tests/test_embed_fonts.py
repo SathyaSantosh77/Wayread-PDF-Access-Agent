@@ -65,11 +65,25 @@ def test_font_with_no_exact_match_gets_the_closest_free_font(tmp_path):
 
 def test_symbol_font_is_left_alone_and_reported(tmp_path):
     path = str(tmp_path / "f.pdf")
-    _pdf(path, ("ZapfDingbats", {}))
+    _pdf(path, ("Wingdings", {}))
     fixed, notes = embed_standard_fonts(path)
-    assert fixed == 0 and len(notes) == 1 and "ZapfDingbats" in notes[0]
+    assert fixed == 0 and len(notes) == 1 and "Wingdings" in notes[0]
     with _fonts(path) as fonts:
         assert "/FontDescriptor" not in fonts[0]
+
+
+def test_zapfdingbats_and_symbol_get_the_urw_fonts_with_the_same_widths(tmp_path):
+    path = str(tmp_path / "f.pdf")
+    _pdf(path, ("ZapfDingbats", {}), ("Symbol", {}), ("ZapfDingbats", {}))
+    assert embed_standard_fonts(path) == (3, [])
+    with _fonts(path) as (dingbats, symbol, again):
+        program = dingbats.FontDescriptor.FontFile
+        assert program.read_bytes().startswith(b"%!PS-AdobeFont-1.0: D050000L") and int(program.Length2) > 0
+        assert dingbats.Widths[ord("4") - int(dingbats.FirstChar)] == 846      # a20, the check mark: Adobe's width
+        assert symbol.Widths[ord("p") - int(symbol.FirstChar)] == 549          # pi
+        assert "/Encoding" not in dingbats                                     # the font's own encoding is kept
+        assert again.FontDescriptor.objgen == dingbats.FontDescriptor.objgen   # stored once per file
+    assert embed_standard_fonts(path) == (0, [])
 
 
 def test_fallback_picks_family_and_style_from_the_name():
