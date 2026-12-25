@@ -165,6 +165,21 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
     return to_writer_shape(data)
 
 
+UNLOAD_EVERY = 10       # charts between unloads: Ollama's model process grows with every picture (6.5 -> 10 GB in 25)
+
+
+def unload_model(model=DEFAULT_MODEL, host="http://localhost:11434"):
+    """Ask Ollama to let go of the model now, which gives its memory back; the next picture loads it again.
+    Never raises: freeing memory must not stop the run."""
+    body = json.dumps({"model": model, "keep_alive": 0}).encode()
+    try:
+        request = urllib.request.Request(host + "/api/generate", data=body, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            response.read()
+    except Exception:
+        pass
+
+
 def _clean(text):
     """A label or name as plain text: None becomes "", spaces around it go."""
     return "" if text is None else str(text).strip()

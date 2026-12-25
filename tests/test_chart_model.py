@@ -5,7 +5,7 @@ import pytest
 
 from fake_ollama import FakeOllama
 from pdfaccess.chart_model import (MAX_POINTS, SCHEMA, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data,
-                                   picture_tokens)
+                                   picture_tokens, unload_model)
 
 IMAGE = b"\x89PNG fake image bytes"
 GOOD = {"type": "bar", "title": "T", "x_label": "X", "y_label": "Y", "categories": ["a", "b"], "values": [1, 2]}
@@ -130,3 +130,13 @@ def test_another_bad_request_still_means_the_model_cannot_be_used():
     with FakeOllama(status=400, error="invalid image") as fake:
         with pytest.raises(ModelUnavailable):
             ask_chart_data(IMAGE, host=fake.url)
+
+
+def test_unload_asks_ollama_to_let_go_of_the_model_now():
+    with FakeOllama() as fake:
+        unload_model(model="qwen3-vl:4b-instruct", host=fake.url)
+    assert fake.last_request == {"model": "qwen3-vl:4b-instruct", "keep_alive": 0}
+
+
+def test_unload_never_raises_when_ollama_is_not_there():
+    unload_model(host="http://127.0.0.1:9")

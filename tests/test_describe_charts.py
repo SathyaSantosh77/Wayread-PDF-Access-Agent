@@ -56,6 +56,14 @@ def ids(result):
     return [issue["id"] for issue in result["agent_issues"]]
 
 
+@pytest.fixture(autouse=True)
+def unloads(monkeypatch):
+    """Never ask a real Ollama to unload; count the requests instead."""
+    calls = []
+    monkeypatch.setattr(node, "unload_model", lambda **options: calls.append(options))
+    return calls
+
+
 @pytest.fixture
 def ask(monkeypatch):
     """Replace the model call. Set ask.answers to a list: each item is a dict to return or an exception to raise."""
@@ -617,3 +625,24 @@ def test_figures_still_to_do_follow_their_new_ids_after_a_table_is_saved(tmp_pat
     node._add_table(path, figures[0], pairs, pairs[0][0], {})
     now = [f["objgen"] for f in node.placeholder_figures(path)]
     assert [f["objgen"] for f in figures[1:]] == now != stale        # pages 2 and 3 point at their own Figures again
+
+
+def test_the_model_is_unloaded_every_few_charts_and_when_the_document_is_done(tmp_path, monkeypatch, unloads):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    timeouts = []
+
+    def ask(image_bytes, timeout, **options):
+        timeouts.append((timeout, len(unloads)))
+        return BAR
+    monkeypatch.setattr(node, "ask_chart_data", ask)
+    monkeypatch.setattr(node, "UNLOAD_EVERY", 2)
+    node.describe_charts(state_for(path))
+    # picture 3 comes after an unload, so it waits for the model to load again; one more unload at the end
+    assert timeouts == [(node.FIRST_CHART_TIMEOUT, 0), (node.CHART_TIMEOUT, 0), (node.FIRST_CHART_TIMEOUT, 1)]
+    assert len(unloads) == 2
+
+
+def test_no_unload_when_the_model_was_never_asked(tmp_path, unloads):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    node.describe_charts(state_for(path, describe=False))
+    assert unloads == []

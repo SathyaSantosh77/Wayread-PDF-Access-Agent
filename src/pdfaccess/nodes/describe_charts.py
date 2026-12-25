@@ -12,7 +12,7 @@ import re
 import shutil
 
 from ..chart_check import verify_chart
-from ..chart_model import BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data
+from ..chart_model import UNLOAD_EVERY, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data, unload_model
 from ..describe import _already_on_the_page, ai_description, describe, short_with_table
 from ..errors_db import ErrorsDB
 from ..matching import match_pictures
@@ -146,7 +146,7 @@ def describe_charts(state):
     error_ids = []                                   # the id of each failed chart in the error database, or None
     timed_out = []                                   # (page, error id): the model did not answer this picture in time
     timeouts_in_a_row = 0                            # two in a row means the model is stuck: stop asking it
-    asked = False                                    # has the model been asked yet? (the first call waits longer)
+    asked = 0                                        # pictures sent to the model (the first after a load waits longer)
     unavailable = None
     # A safety copy of the PDF, made just before a picture's first save (steps 5 and 6 write to the file in place).
     # One name, overwritten for every picture, so there is never more than one copy.
@@ -157,8 +157,11 @@ def describe_charts(state):
             step = STEP_CROP
             image = crop_image(path, picture)
             step = STEP_MODEL
-            timeout = CHART_TIMEOUT if asked else FIRST_CHART_TIMEOUT
-            asked = True
+            asked += 1
+            fresh = asked % UNLOAD_EVERY == 1                # the model must be loaded first: wait longer
+            if fresh and asked > 1:                          # give Ollama's growing memory back now and then
+                unload_model(**options)
+            timeout = FIRST_CHART_TIMEOUT if fresh else CHART_TIMEOUT
             data = ask_chart_data(image, timeout=timeout, **options)
             timeouts_in_a_row = 0
             if str(data.get("type", "")).lower() == "table":
@@ -252,6 +255,8 @@ def describe_charts(state):
                     pass                             # never let the undo itself stop the run
             continue
 
+    if asked:
+        unload_model(**options)                      # the document is done: give the memory back
     # rebuild every chart issue from what is true now, so running twice never lists one twice
     issues = [i for i in state.get("agent_issues", []) if not i["id"].startswith("agent:chart-")]
     notes = []
