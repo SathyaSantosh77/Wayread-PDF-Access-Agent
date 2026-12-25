@@ -92,7 +92,13 @@ def _with_numbers(data):
 def _amount(number, data):
     """A number as a sentence says it, with the chart's unit: "17.75 percent", "1234 dollars", or just "12"."""
     unit = data.get("unit")
-    return f"{_show(number)} {UNIT_WORDS[unit]}" if unit in UNIT_WORDS else _show(number)
+    shown = _around(number, data) + _show(number)
+    return f"{shown} {UNIT_WORDS[unit]}" if unit in UNIT_WORDS else shown
+
+
+def _around(number, data):
+    """"around " when chart_check.py found the value a little off a number printed on the chart."""
+    return "around " if number in (data.get("around") or ()) else ""
 
 
 def _axis_label(text, data):
@@ -309,7 +315,8 @@ def describe_pie(data):
 
     # A label that is only a number ("75%", "58") is not a name: say that slice by its value alone.
     unnamed = [parse_number(label) is not None for label in slices]
-    slice_texts = [f"{_show(share(value))}%" if no_name else f"{label} is {_show(share(value))}%"
+    slice_texts = [f"{_around(value, data)}{_show(share(value))}%" if no_name
+                   else f"{label} is {_around(value, data)}{_show(share(value))}%"
                    for label, value, no_name in zip(slices, values, unnamed)]
     parts.append(f"There are {len(slice_texts)} slices: " + ", ".join(slice_texts) + ".")
     if any(unnamed):                                  # "the largest slice is 75% at 75%" would repeat a number as a name
@@ -318,8 +325,8 @@ def describe_pie(data):
     top, bottom = max(values), min(values)
     top_at = " and ".join(c for c, v in zip(slices, values) if v == top)
     bottom_at = " and ".join(c for c, v in zip(slices, values) if v == bottom)
-    parts.append(f"The largest slice is {top_at} at {_show(share(top))}%.")
-    parts.append(f"The smallest slice is {bottom_at} at {_show(share(bottom))}%.")
+    parts.append(f"The largest slice is {top_at} at {_around(top, data)}{_show(share(top))}%.")
+    parts.append(f"The smallest slice is {bottom_at} at {_around(bottom, data)}{_show(share(bottom))}%.")
     return " ".join(part for part in parts if part)
 
 
@@ -442,21 +449,37 @@ def describe(data, page_text=None):
     except (KeyError, TypeError, AttributeError, IndexError) as error:
         # a field is missing or has the wrong kind of value: that is an unusable answer, not a crash
         raise ValueError(f"the chart data is incomplete ({type(error).__name__}: {error})") from error
-    if kind != "table" and "verified" in data and data["verified"] is not True:
+    if kind != "table" and "verified" in data and data["verified"] is not True and not data.get("all_checked"):
         sentence += " " + ESTIMATE_SENTENCE                    # chart_check.py could not confirm the numbers
     return sentence
 
 
 AI_DESCRIPTION = "AI description, not checked."
 AI_DESCRIPTION_WORDS = 40
+_NUMBER_IN_TEXT = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
 
 
-def ai_description(text):
-    """The model's own words about a chart, for when it gave no data we can check: its sentences without any number
-    (a number we cannot check is never spoken), at most 40 words, after "AI description, not checked.". None when
-    nothing is left."""
+def ai_description(text, printed=()):
+    """The model's own words about a chart, for when it gave no data we can check, after "AI description, not
+    checked.", at most 40 words. A sentence with a number is kept only when every number in it is printed on the
+    chart (printed = the numbers Tesseract read); one a little off gets "around". None when nothing is left."""
+    from .chart_check import agrees, near
+    printed = list(printed)
+
+    def year(number):                                # "from 2014 to 2015": a label on the axis, not a value
+        return number is not None and number == int(number) and 1800 <= number <= 2100
+
+    def say(match):
+        number = parse_number(match.group())
+        return f"around {match.group()}" if not year(number) and near(number, printed) else match.group()
+
+    def checked(sentence):
+        numbers = [parse_number(n) for n in _NUMBER_IN_TEXT.findall(sentence)]
+        return all(n is not None and (year(n) or near(n, printed) or any(agrees(n, p) for p in printed))
+                   for n in numbers)
+
     sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z])", str(text or "").strip())    # "U.S. military" stays one sentence
-    kept = " ".join(s for s in sentences if s and not re.search(r"\d", s)).split()
+    kept = " ".join(_NUMBER_IN_TEXT.sub(say, s) for s in sentences if s and checked(s)).split()
     if not kept:
         return None
     words = " ".join(kept[:AI_DESCRIPTION_WORDS])

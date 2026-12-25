@@ -163,7 +163,7 @@ def describe_charts(state):
             except ValueError:
                 kind = str(data.get("type", "")).lower()
                 empty = kind in SUPPORTED_TYPES and _no_data(data)      # a chart, but the model read no values
-                sentence = ai_description(data.get("description")) if empty else None
+                sentence = ai_description(data.get("description"), data.get("printed") or ()) if empty else None
                 if sentence is None:                     # no data and no usable words: the placeholder stays
                     (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
                     continue
