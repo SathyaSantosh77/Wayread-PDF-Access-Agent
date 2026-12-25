@@ -1,9 +1,11 @@
-"""Four small fixers, each for a veraPDF rule that is a single missing or wrong entry.
+"""Five small fixers, each for a veraPDF rule that is a single missing or wrong entry.
 
   7.10-1     An optional-content (layer) configuration has no name. We name it.
   7.10-2     A layer configuration has /AS, which makes a viewer switch layers by itself on printing or viewing. We
              remove it, and show every layer when the file opens (hidden by the author or not), so the screen reader
              gets the same content as the page.
+  7.11-1     An embedded file has its name in /F but not /UF (or the other way). We fill the empty one: a missing /UF
+             becomes "(Attachment) " and the /F name; a missing /F becomes the /UF name.
   7.21.4.2-1 A Type 1 font carries an optional /CharSet list that does not match the font. We delete the list.
   7.21.3.2-1 A TrueType CID font has no /CIDToGIDMap. The PDF standard says a missing map means "Identity", so we write
              that down.
@@ -61,6 +63,27 @@ def add_identity_cid_to_gid_map(path):
             if desc is not None and "/FontFile2" in desc and "/CIDToGIDMap" not in obj:
                 obj["/CIDToGIDMap"] = pikepdf.Name.Identity
                 fixed += 1
+        if fixed:
+            pdf.save(path)
+    return fixed
+
+
+def fill_file_names(path):
+    """Give every embedded file both names, /F and /UF, from the one it has. A file with neither is left as it is,
+    so no name is made up. Returns how many were filled."""
+    fixed = 0
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        for spec in pdf.objects:
+            if not isinstance(spec, pikepdf.Dictionary) or "/EF" not in spec:
+                continue
+            f, uf = str(spec.get("/F", "")).strip(), str(spec.get("/UF", "")).strip()
+            if f and not uf:
+                spec["/UF"] = pikepdf.String(f"(Attachment) {f}")
+            elif uf and not f:
+                spec["/F"] = pikepdf.String(uf)
+            else:
+                continue
+            fixed += 1
         if fixed:
             pdf.save(path)
     return fixed
