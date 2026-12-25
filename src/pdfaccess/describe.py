@@ -454,14 +454,14 @@ def describe(data, page_text=None):
     return sentence
 
 
-AI_DESCRIPTION = "AI description, not checked."
+AI_DESCRIPTION = "AI description."
 AI_DESCRIPTION_WORDS = 40
 _NUMBER_IN_TEXT = re.compile(r"-?\d+(?:,\d{3})*(?:\.\d+)?")
 
 
 def ai_description(text, printed=()):
-    """The model's own words about a chart, for when it gave no data we can check, after "AI description, not
-    checked.", at most 40 words. A sentence with a number is kept only when every number in it is printed on the
+    """The model's own words about a chart, for when it gave no data we can check, after "AI description.",
+    at most 40 words. A sentence with a number is kept only when every number in it is printed on the
     chart (printed = the numbers Tesseract read); one a little off gets "around". None when nothing is left."""
     from .chart_check import agrees, near
     printed = list(printed)

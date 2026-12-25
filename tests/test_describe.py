@@ -64,15 +64,15 @@ def test_unusable_data_raises_value_error(bad):
 
 def test_the_models_own_words_drop_numbers_stop_at_40_words_and_say_they_are_not_checked():
     from pdfaccess.describe import ai_description
-    assert ai_description("Sales grew fast. They hit 40% in 2020. Then fell") == "AI description, not checked. Sales grew fast. Then fell."
+    assert ai_description("Sales grew fast. They hit 40% in 2020. Then fell") == "AI description. Sales grew fast. Then fell."
     assert ai_description("In 2020: 5.") is None and ai_description("") is None
-    assert ai_description("Support for the U.S. campaign rose 40 points. Most approve.") == "AI description, not checked. Most approve."
-    assert len(ai_description("word " * 60).split()) == 4 + 40
+    assert ai_description("Support for the U.S. campaign rose 40 points. Most approve.") == "AI description. Most approve."
+    assert len(ai_description("word " * 60).split()) == 2 + 40
 
 
 def test_the_models_own_words_keep_a_number_only_when_it_is_printed_on_the_chart():
     from pdfaccess.describe import ai_description
     text = "Unemployment ranged from a low of 2.7% to a high of 9.2%. It rose by 40 in 2015."
     assert ai_description(text, printed=[2.6, 9.2]) == \
-        "AI description, not checked. Unemployment ranged from a low of around 2.7% to a high of 9.2%."
-    assert ai_description("It rose from 2000 to 2020.", printed=[2021]) == "AI description, not checked. It rose from 2000 to 2020."
+        "AI description. Unemployment ranged from a low of around 2.7% to a high of 9.2%."
+    assert ai_description("It rose from 2000 to 2020.", printed=[2021]) == "AI description. It rose from 2000 to 2020."

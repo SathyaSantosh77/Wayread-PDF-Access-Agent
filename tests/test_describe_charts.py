@@ -579,7 +579,7 @@ def test_a_chart_with_no_data_gets_the_models_own_words_marked_as_not_checked(tm
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     ask.answers = [{"type": "scatter", "points": [], "description": "Dots rising from left to right. Up to 40 units."}]
     result = node.describe_charts(state_for(path))
-    assert alts(path) == ["AI description, not checked. Dots rising from left to right."]
+    assert alts(path) == ["AI description. Dots rising from left to right."]
     assert "agent:chart-ai-words-only" in ids(result) and "agent:chart-not-read" not in ids(result)
 
 
@@ -595,5 +595,5 @@ def test_a_described_chart_starts_with_the_models_overview_then_our_sentence(tmp
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     ask.answers = [dict(BAR, description="Sales rose every year.")]
     node.describe_charts(state_for(path))
-    assert alts(path) == ["AI description, not checked. Sales rose every year. Details: "
+    assert alts(path) == ["AI description. Sales rose every year. Details: "
                           + describe(dict(BAR, verified=None))]
