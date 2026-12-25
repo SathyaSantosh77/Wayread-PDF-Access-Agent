@@ -560,7 +560,7 @@ def describe(data, page_text=None):
         data = _with_numbers(data)                              # may raise ValueError: mixed units
     if kind in ("pie", "donut"):
         # a pie says "%" itself, so no unit word; but remember whether the values were printed as percentages
-        data = dict(data, unit=None, percent_printed=data.get("unit") == "%")
+        data = dict(data, unit=None, percent_printed=data.get("unit") == "%" or bool(data.get("printed_percent")))
     if data.get("title") and _already_on_the_page(data["title"], page_text):
         data = dict(data, title="")
     try:
