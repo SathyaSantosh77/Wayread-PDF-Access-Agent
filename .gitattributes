@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# The URW font files and their licence files are kept byte for byte as Artifex ships them
+src/pdfaccess/fonts/urw/* -text

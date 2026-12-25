@@ -11,14 +11,15 @@ identical, so nothing on the page moves:
 Fonts with no exact look-alike (Verdana, Arial Black, Garamond, Univers...) get the closest DejaVu font instead
 (DejaVu Sans, or DejaVu Serif for serif faces; Liberation Mono for typewriter faces). Their letters are a little wider or
 narrower, so the width list is rewritten to match the new font and letter spacing shifts slightly. Replacements are not
-listed in the developer log. Symbol fonts (ZapfDingbats, Symbol, Wingdings) and CID fonts are left alone and listed,
-because a text font cannot stand in for their characters.
+listed in the developer log. ZapfDingbats (check boxes in forms) and Symbol get the free URW fonts D050000L and
+StandardSymbolsPS, which have the same glyph names and widths, so they are embedded whole and nothing moves. Other
+symbol fonts (Wingdings...) and CID fonts are left alone and listed, because a text font cannot stand in for them.
 
 For each font the fixer: works out which character each code stands for (the same lookup the Unicode fixer uses),
 cuts the free font down to just those characters, embeds it, writes the font description the PDF needs, and makes
 sure the width list agrees with the embedded font. The Liberation fonts are licensed under the SIL Open Font
-License and the DejaVu fonts under the Bitstream Vera licence; both allow embedding in documents (see the LICENSE files
-in the fonts folder).
+License, the DejaVu fonts under the Bitstream Vera licence and the URW fonts under the AGPL with an exception for
+embedding in documents; all allow embedding in documents (see the LICENSE files in the fonts folder).
 """
 import hashlib
 import io
@@ -29,6 +30,7 @@ import pikepdf
 from fontTools import subset
 from fontTools.agl import toUnicode as _agl_to_unicode
 from fontTools.encodings.StandardEncoding import StandardEncoding
+from fontTools.t1Lib import findEncryptedChunks
 from fontTools.ttLib import TTFont
 
 from .unicode_map import _MAC, _WIN, _pdf_encoding, _simple_font_mapping
@@ -37,6 +39,7 @@ FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 FAMILIES = {"sans": "LiberationSans", "serif": "LiberationSerif", "mono": "LiberationMono",
             "dvsans": "DejaVuSans", "dvserif": "DejaVuSerif"}
 _STYLE_WORDS = re.compile(r"bold|italic|oblique|regular|roman")
+SYMBOL_FONTS = {"ZapfDingbats": "D050000L", "Symbol": "StandardSymbolsPS"}    # same glyph names and widths
 
 
 def classify(base_font):
@@ -162,7 +165,7 @@ def _plan(font):
 
 def embed_standard_fonts(path):
     """Embed an exact free look-alike in every font that is only a name. Returns (fonts fixed, notes for the log)."""
-    fixed, skipped, plans = 0, {}, []
+    fixed, skipped, plans, made = 0, {}, [], {}
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
         for obj in pdf.objects:
             if not isinstance(obj, pikepdf.Dictionary) or obj.get("/Type") != "/Font":
@@ -170,6 +173,10 @@ def embed_standard_fonts(path):
             if str(obj.get("/Subtype")) not in ("/Type1", "/MMType1", "/TrueType") or _is_embedded(obj):
                 continue
             name = str(obj.get("/BaseFont", "")).lstrip("/")
+            if name in SYMBOL_FONTS and str(obj.get("/Subtype")) == "/Type1" and "/Encoding" not in obj:
+                _embed_symbol_font(pdf, obj, SYMBOL_FONTS[name], made)
+                fixed += 1
+                continue
             match = classify(name) or classify_fallback(name)       # an exact look-alike if there is one, else the closest
             if match is None:
                 skipped.setdefault(name, "a symbol font, which no text font can stand in for")
@@ -204,6 +211,27 @@ def embed_standard_fonts(path):
 
 
 _CMAPS = {}
+
+
+def _embed_symbol_font(pdf, font, urw, made):
+    """Embed the whole URW Type 1 font, keeping the font's own encoding, and write its widths from the .afm file.
+    made = {urw name: (descriptor, widths)} already embedded in this file, so each font program is stored once."""
+    base = os.path.join(FONT_DIR, "urw", urw)
+    if urw not in made:
+        data = open(base + ".t1", "rb").read()
+        clear, private, trailer = (len(chunk) for _, chunk in findEncryptedChunks(data))
+        program = pdf.make_stream(data, Length1=clear, Length2=private, Length3=trailer)
+        afm = open(base + ".afm", encoding="latin-1").read()
+        bbox = [int(v) for v in re.search(r"FontBBox (.+)", afm).group(1).split()]
+        made[urw] = (pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.FontDescriptor, FontName=font.BaseFont, Flags=4, FontBBox=bbox, ItalicAngle=0,
+            Ascent=bbox[3], Descent=bbox[1], CapHeight=int(re.search(r"CapHeight (\d+)", afm).group(1)), StemV=50,
+            FontFile=program)), {int(c): int(w) for c, w in re.findall(r"^C (\d+) ; WX (\d+)", afm, re.M)})
+    descriptor, widths = made[urw]
+    first, last = min(widths), max(widths)
+    font["/FontDescriptor"] = descriptor
+    font["/FirstChar"], font["/LastChar"] = first, last
+    font["/Widths"] = pikepdf.Array([widths.get(code, 0) for code in range(first, last + 1)])
 
 
 def _shared_descriptor(pdf, match, chars):
