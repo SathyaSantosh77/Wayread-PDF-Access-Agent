@@ -34,6 +34,7 @@ class BadModelAnswer(Exception):
 # shape: every value comes as a {label, value} pair, which means "5 labels but 4 values" cannot happen.
 _TEXT = {"type": "string"}
 _VALUE = {"type": ["number", "string"]}                  # 17.75 or "17.75%": describe.py reads both
+MAX_POINTS = 50       # the longest real list seen is 37 points; a list this long is a runaway, so it is not trusted
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -44,10 +45,10 @@ SCHEMA = {
         "unit": {"type": "string", "enum": ["", "%", "$", "€", "£", "¥"]},
         "series": {"type": "array", "items": {
             "type": "object",
-            "properties": {"name": _TEXT, "points": {"type": "array", "items": {
+            "properties": {"name": _TEXT, "points": {"type": "array", "maxItems": MAX_POINTS, "items": {
                 "type": "object", "properties": {"label": _TEXT, "value": _VALUE}, "required": ["label", "value"]}}},
             "required": ["name", "points"]}},
-        "scatter_points": {"type": "array", "items": {
+        "scatter_points": {"type": "array", "maxItems": MAX_POINTS, "items": {
             "type": "object", "properties": {"x": _VALUE, "y": _VALUE}, "required": ["x", "y"]}},
     },
     "required": ["type", "title", "x_label", "y_label", "unit", "series"],
@@ -79,7 +80,7 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
         "model": model,
         "stream": False,
         "format": SCHEMA,
-        "options": {"temperature": 0, "num_predict": 1024},
+        "options": {"temperature": 0, "num_predict": 2048},   # room for 2-3 full lists (MAX_POINTS stops a runaway one)
         "messages": [{"role": "user", "content": PROMPT, "images": [image_text]}],
     }
 
@@ -123,6 +124,9 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
         raise BadModelAnswer("The model did not reply with JSON data.") from error
     if not isinstance(data, dict) or "type" not in data:
         raise BadModelAnswer("The model's answer was not a chart-data object with a type.")
+    lists = [s.get("points") for s in data.get("series") or [] if isinstance(s, dict)] + [data.get("scatter_points")]
+    if any(isinstance(found, list) and len(found) >= MAX_POINTS for found in lists):
+        raise BadModelAnswer(f"The model's list reached the {MAX_POINTS}-point limit, so it may be cut off.")
     return to_writer_shape(data)
 
 

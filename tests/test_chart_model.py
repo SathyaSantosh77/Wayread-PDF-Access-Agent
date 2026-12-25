@@ -4,7 +4,7 @@ import json
 import pytest
 
 from fake_ollama import FakeOllama
-from pdfaccess.chart_model import SCHEMA, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data
+from pdfaccess.chart_model import MAX_POINTS, SCHEMA, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data
 
 IMAGE = b"\x89PNG fake image bytes"
 GOOD = {"type": "bar", "title": "T", "x_label": "X", "y_label": "Y", "categories": ["a", "b"], "values": [1, 2]}
@@ -36,7 +36,7 @@ def test_caps_the_answer_length_so_a_runaway_answer_stops():
     with FakeOllama(answer=json.dumps(GOOD)) as fake:
         ask_chart_data(IMAGE, host=fake.url)
         request = fake.last_request
-    assert request["options"]["num_predict"] == 1024
+    assert request["options"]["num_predict"] == 2048
 
 
 def test_the_prompt_asks_for_data_not_a_description():
@@ -81,3 +81,13 @@ def test_an_unusable_answer_raises_bad_model_answer(answer):
     with FakeOllama(answer=answer) as fake:
         with pytest.raises(BadModelAnswer):
             ask_chart_data(IMAGE, host=fake.url)
+
+
+def test_a_list_that_reaches_the_point_limit_counts_as_cut_off():
+    points = [{"label": str(i), "value": 0} for i in range(MAX_POINTS)]
+    runaway = {"type": "line", "title": "", "x_label": "", "y_label": "", "unit": "",
+               "series": [{"name": "", "points": points}]}
+    with FakeOllama(answer=json.dumps(runaway)) as fake:
+        with pytest.raises(BadModelAnswer, match="limit"):
+            ask_chart_data(IMAGE, host=fake.url)
+    assert SCHEMA["properties"]["series"]["items"]["properties"]["points"]["maxItems"] == MAX_POINTS
