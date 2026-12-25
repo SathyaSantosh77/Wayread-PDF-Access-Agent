@@ -163,13 +163,78 @@ def _plan(font):
     return mapping, base_name, diffs
 
 
+def _fonts(pdf):
+    """(key, font) for every font dictionary: the separate objects, plus fonts written straight into the resources of a
+    page or drawing block (pdf.objects never sees those). key matches the keys of _used_codes."""
+    for obj in pdf.objects:
+        if isinstance(obj, pikepdf.Dictionary) and obj.get("/Type") == "/Font":
+            yield obj.objgen, obj
+    for owner, resources in _resources(pdf):
+        for name, font in resources.get("/Font", {}).items():
+            if isinstance(font, pikepdf.Dictionary) and not font.is_indirect:
+                yield (owner, name), font
+
+
+def _resources(pdf):
+    """(owner objgen, resources) of every page and every drawing block (Form XObject) they use."""
+    todo, seen = [(page.obj.objgen, page.obj.get("/Resources", pikepdf.Dictionary())) for page in pdf.pages], set()
+    while todo:
+        owner, resources = todo.pop()
+        yield owner, resources
+        for block in resources.get("/XObject", {}).values():
+            if block.get("/Subtype") == "/Form" and block.objgen not in seen:
+                seen.add(block.objgen)
+                todo.append((block.objgen, block.get("/Resources", pikepdf.Dictionary())))
+
+
+def _used_codes(pdf):
+    """{font key: set of codes drawn with it} over every page and drawing block."""
+    used = {}
+    streams = {page.obj.objgen: page for page in pdf.pages}
+    for owner, resources in _resources(pdf):
+        fonts, key = resources.get("/Font", {}), None
+        try:
+            commands = pikepdf.parse_content_stream(streams.get(owner) or pdf.get_object(owner))
+        except Exception:
+            continue
+        for operands, operator in commands:
+            op = str(operator)
+            if op == "Tf" and operands:
+                font = fonts.get(str(operands[0]))
+                key = None if font is None else font.objgen if font.is_indirect else (owner, str(operands[0]))
+            elif op in ("Tj", "'", '"', "TJ") and key is not None:
+                texts = operands[0] if op == "TJ" else operands[-1:]
+                for text in texts:
+                    if isinstance(text, pikepdf.String):
+                        used.setdefault(key, set()).update(bytes(text))
+    return used
+
+
+def _fix_opentype_programs(pdf):
+    """A font program stored as a whole OpenType file ("OTTO") but labelled bare CFF (CIDFontType0C or Type1C), as in
+    the arXiv side stamp: veraPDF cannot read it under that label and calls the font not embedded. Store the CFF table
+    the file holds, which is what the label promises; the glyphs are the same, so nothing on the page changes."""
+    fixed = 0
+    for _, font in _fonts(pdf):
+        if font.get("/Subtype") == "/Type0" and "/DescendantFonts" in font:
+            font = font.DescendantFonts[0]
+        program = font.get("/FontDescriptor", {}).get("/FontFile3")
+        if program is None or str(program.get("/Subtype")) not in ("/CIDFontType0C", "/Type1C"):
+            continue
+        data = program.read_bytes()
+        if data[:4] == b"OTTO":
+            program.write(TTFont(io.BytesIO(data)).reader["CFF "])
+            fixed += 1
+    return fixed
+
+
 def embed_standard_fonts(path):
     """Embed an exact free look-alike in every font that is only a name. Returns (fonts fixed, notes for the log)."""
     fixed, skipped, plans, made = 0, {}, [], {}
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
-        for obj in pdf.objects:
-            if not isinstance(obj, pikepdf.Dictionary) or obj.get("/Type") != "/Font":
-                continue
+        fixed += _fix_opentype_programs(pdf)
+        used = None
+        for key, obj in _fonts(pdf):
             if str(obj.get("/Subtype")) not in ("/Type1", "/MMType1", "/TrueType") or _is_embedded(obj):
                 continue
             name = str(obj.get("/BaseFont", "")).lstrip("/")
@@ -190,8 +255,13 @@ def embed_standard_fonts(path):
                 _CMAPS[match] = cmap
                 bad = sorted(c for c, t in plan[0].items() if len(t) != 1 or ord(t) not in cmap)
                 if bad:
-                    skipped.setdefault(name, f"the replacement font lacks the characters for codes {bad[:5]}")
-                    continue
+                    used = _used_codes(pdf) if used is None else used
+                    drawn = [c for c in bad if c in used.get(key, ())]
+                    if drawn:
+                        skipped.setdefault(name, f"the replacement font lacks the characters for codes {drawn[:5]}")
+                        continue
+                    for code in set(plan[0]) - used.get(key, set()):   # codes the page never draws: nothing to show
+                        plan[0][code], plan[2][code] = " ", "space"
                 plans.append((obj, match, plan))
             except Exception as error:                          # one odd font must not stop the others
                 skipped.setdefault(name, f"error: {error}")
