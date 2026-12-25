@@ -6,6 +6,7 @@ then add one line to REGISTRY. validate marks the rule as fixable, and the repai
 from .cidset import remove_bad_cidsets
 from .control_codes import map_control_codes_to_space
 from .embed_fonts import embed_standard_fonts
+from .forms import split_form_tags, tag_form_fields
 from .glyph_widths import fix_glyph_widths
 from .headings import fix_heading_levels
 from .links import add_link_descriptions, tag_untagged_links
@@ -27,4 +28,7 @@ REGISTRY = {
     "7.18.5-1": ("links without a tag", tag_untagged_links),
     "7.4.2-1": ("heading levels that skip", fix_heading_levels),
     "7.21.5-1": ("glyph widths that disagree with the font", fix_glyph_widths),
+    "7.18.4-2": ("form tags holding more than one field", split_form_tags),
+    "7.18.4-1": ("form fields without a tag or description", tag_form_fields),
+    "7.18.1-3": ("form fields without a tag or description", tag_form_fields),
 }
