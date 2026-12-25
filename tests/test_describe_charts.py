@@ -597,3 +597,23 @@ def test_a_described_chart_starts_with_the_models_overview_then_our_sentence(tmp
     node.describe_charts(state_for(path))
     assert alts(path) == ["AI description. Sales rose every year. Details: "
                           + describe(dict(BAR, verified=None))]
+
+
+def test_figures_still_to_do_follow_their_new_ids_after_a_table_is_saved(tmp_path, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
+    figures = node.placeholder_figures(path)
+    pairs = [({"page": f["page"]}, f) for f in figures]
+
+    def add_table(path, objgen, picture, data):     # like the real one: the new table objects renumber the rest
+        with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+            top = pdf.Root.StructTreeRoot.K[0]
+            top.K[0].Alt = pikepdf.String("Picture of the table that follows.")
+            rows = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.TR)) for _ in range(5)])
+            top.K.insert(1, pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.Table, K=rows)))
+            pdf.save(path)
+        return True, None
+    monkeypatch.setattr(node, "add_table_layer", add_table)
+    stale = [f["objgen"] for f in figures[1:]]
+    node._add_table(path, figures[0], pairs, pairs[0][0], {})
+    now = [f["objgen"] for f in node.placeholder_figures(path)]
+    assert [f["objgen"] for f in figures[1:]] == now != stale        # pages 2 and 3 point at their own Figures again

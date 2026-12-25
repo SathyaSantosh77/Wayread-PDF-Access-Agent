@@ -97,6 +97,21 @@ def _page_text(path, page, cache):
     return cache[page]
 
 
+def _add_table(path, figure, pairs, picture, data, **options):
+    """add_table_layer, then point the Figures still to do at their new ids: saving the new table objects can
+    renumber the other objects in the file, so an id taken before the save may name nothing afterwards."""
+    before = [f["objgen"] for f in placeholder_figures(path)]
+    done, why = add_table_layer(path, figure["objgen"], picture, data, **options)
+    if done:
+        after = [f["objgen"] for f in placeholder_figures(path)]
+        old = [objgen for objgen in before if objgen != figure["objgen"]]     # the same Figures, in the same order
+        if len(old) == len(after):
+            moved = dict(zip(old, after))
+            for _picture, other in pairs:
+                other["objgen"] = moved.get(other["objgen"], other["objgen"])
+    return done, why
+
+
 def describe_charts(state):
     path = state["working_pdf"]
     images = state.get("images", [])
@@ -182,7 +197,7 @@ def describe_charts(state):
                 # A table we read ourselves: give the screen reader a real table (best), else the long description.
                 layered = dict(data, title="") if _already_on_the_page(data.get("title", ""), page_text) else data
                 step = STEP_TABLE_LAYER
-                done, why = add_table_layer(path, figure["objgen"], picture, layered)
+                done, why = _add_table(path, figure, pairs, picture, layered)
                 if done:
                     real_tables += 1
                     described += 1
@@ -197,8 +212,8 @@ def describe_charts(state):
                          "geometry": {"size": (len(columns), len(rows) + 1), "x_lines": list(range(len(columns) + 1)),
                                       "y_lines": list(range(len(rows) + 2))}}       # an even grid over the picture
                 step = STEP_TABLE_LAYER
-                written, why = add_table_layer(path, figure["objgen"], picture, table,
-                                               alt=f"{overview} {DETAILS} {text}" if overview else text)
+                written, why = _add_table(path, figure, pairs, picture, table,
+                                          alt=f"{overview} {DETAILS} {text}" if overview else text)
                 if written:
                     chart_tables.append(picture["page"])
                 else:
