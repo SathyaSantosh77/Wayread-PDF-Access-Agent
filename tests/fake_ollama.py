@@ -11,9 +11,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
 class FakeOllama:
-    def __init__(self, answer='{"type": "bar"}', status=200, error=None, delay=0.0):
+    def __init__(self, answer='{"type": "bar"}', status=200, error=None, delay=0.0, needs_room=None):
         self.answer, self.status, self.error, self.delay = answer, status, error, delay
+        self.needs_room = needs_room          # refuse, as Ollama does, any request with less room (num_ctx) than this
         self.last_request = None
+        self.rooms = []                       # the num_ctx of every request (None when not sent)
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -24,12 +26,17 @@ class FakeOllama:
                 length = int(self.headers.get("Content-Length", 0))
                 outer.last_request = json.loads(self.rfile.read(length) or b"{}")
                 time.sleep(outer.delay)
-                if outer.status != 200:
+                room = outer.last_request.get("options", {}).get("num_ctx")
+                outer.rooms.append(room)
+                status = outer.status
+                if outer.needs_room and (room or 4096) < outer.needs_room:
+                    status, outer.error = 400, f"request exceeds the available context size ({room or 4096} tokens)"
+                if status != 200:
                     body = json.dumps({"error": outer.error or "something went wrong"})
                 else:
                     body = json.dumps({"model": outer.last_request.get("model"), "done": True,
                                        "message": {"role": "assistant", "content": outer.answer}})
-                self.send_response(outer.status)
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 try:
