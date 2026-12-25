@@ -60,10 +60,11 @@ def _box(matrix, x0=0, y0=0, x1=1, y1=1):
 
 
 def _real_block(block):
-    """True for a drawing block (Form XObject) that holds a picture and has no tags of its own, so the whole block
-    can safely become one Figure."""
+    """True for a drawing block (Form XObject) that holds a picture and has no marks of its own (tags or Artifacts), so
+    the whole block can safely become one Figure."""
     holds = any(o.get("/Subtype") == "/Image" for o in block.get("/Resources", {}).get("/XObject", {}).values())
-    return holds and b"/MCID" not in block.read_bytes() and "/StructParents" not in block
+    data = block.read_bytes()
+    return holds and b"BMC" not in data and b"BDC" not in data and "/StructParents" not in block
 
 
 def tag_untagged_pictures(path, skip_pages=()):
