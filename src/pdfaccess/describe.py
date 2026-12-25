@@ -233,6 +233,29 @@ def describe_bar(data):
 
     return " ".join(part for part in parts if part)
 
+SKIPPED_SENTENCE = "The points skip every other quarter or month, so some points between them may be missing."
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+
+def _step(label):
+    """A quarter or month label as a running count ("2010 Q3" -> 2010*4+3, "Mar 2015" -> 2015*12+3), else None."""
+    text = str(label).lower()
+    year = re.search(r"(\d{4})|'(\d{2})", text)
+    year = int(year.group(1) or 2000 + int(year.group(2))) if year else 0
+    quarter = re.search(r"\bq([1-4])\b", text)
+    if quarter:
+        return year * 4 + int(quarter.group(1))
+    month = next((i for i, m in enumerate(_MONTHS, 1) if re.search(rf"\b{m}", text)), None)
+    return year * 12 + month if month else None
+
+
+def _every_other(categories):
+    """True when quarter or month labels go up by two each time (2010 Q1, 2010 Q3, ...): the model has likely read
+    only the labelled points and skipped the ones between them."""
+    steps = [_step(c) for c in categories]
+    return len(steps) >= 4 and None not in steps and all(b - a == 2 for a, b in zip(steps, steps[1:]))
+
+
 def describe_line(data):
     """Line chart: every line's start, end, highest and lowest point.
 
@@ -281,6 +304,8 @@ def describe_line(data):
             f"Its lowest point is {_amount(bottom, data)} in {bottom_at}."
         )
     parts.append(" ".join(sentences))
+    if _every_other(categories):
+        parts.append(SKIPPED_SENTENCE)
     return " ".join(part for part in parts if part)
 
 
