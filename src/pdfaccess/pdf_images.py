@@ -2,7 +2,11 @@
 import io
 
 import pdfplumber
+import pikepdf
+from PIL import ImageChops, ImageStat
 
+MAX_STORED_PIXELS = 13000 * 32 * 32   # bigger stored pictures do not fit the model (16384 tokens of room)
+SAME_PICTURE = 12                    # average difference (0-255) below which the stored picture matches the page
 MIN_SIZE = 40       # pictures smaller than this in width or height (points) are icons or bullets: ignore them
 
 
@@ -30,12 +34,35 @@ def find_images(path):
     return found
 
 
+def _stored(path, page, picture, drawn):
+    """The picture's own pixels, exactly as stored in the PDF, or None.
+
+    Re-drawing the page resizes and smooths a chart, and the model reads the smoothed copy worse. So when the area is
+    one stored picture, we use its own pixels, but only if they look like what the page shows (`drawn`, the re-drawn
+    area). That catches pictures drawn flipped, cut off, with a mask, or with text over them: those keep the re-drawing."""
+    images = [image for image in page.images
+              if all(abs(image[key] - picture[key]) < 1 for key in ("x0", "top", "x1", "bottom"))]
+    if len(images) != 1 or images[0].get("stream") is None or images[0].get("imagemask"):
+        return None
+    try:
+        with pikepdf.open(path) as pdf:
+            obj = pdf.get_object((images[0]["stream"].objid, 0))
+            stored = pikepdf.PdfImage(obj).as_pil_image().convert("RGB")
+    except Exception:                                     # a kind of picture pikepdf cannot decode: re-draw it
+        return None
+    if stored.width * stored.height > MAX_STORED_PIXELS:
+        return None
+    small = drawn.convert("RGB").resize((64, 64))
+    difference = ImageStat.Stat(ImageChops.difference(stored.resize((64, 64)), small)).mean
+    return stored if sum(difference) / 3 < SAME_PICTURE else None
+
+
 def crop_image(path, picture, resolution=150):
     """Cut one picture out of its page. Return it as PNG bytes.
 
     `picture` is one item from find_images(): it has page (counted from 1), x0, top, x1, bottom.
-    Hint: pdfplumber  page.crop((x0, top, x1, bottom))  then  .to_image(resolution=...).original  (a PIL image),
-    then save that PIL image as PNG into an io.BytesIO() and return its bytes.
+    The picture's own stored pixels when they can be used as they are (see _stored), else the area re-drawn
+    at `resolution` dots per inch.
     """
     with pdfplumber.open(path) as pdf:
         page = pdf.pages[picture["page"] - 1]                       # picture["page"] counts from 1, the list from 0
@@ -44,6 +71,8 @@ def crop_image(path, picture, resolution=150):
         area = page.crop((max(picture["x0"], left), max(picture["top"], top),
                           min(picture["x1"], right), min(picture["bottom"], bottom)))
         image = area.to_image(resolution=resolution).original
+        inside = area.bbox == (picture["x0"], picture["top"], picture["x1"], picture["bottom"])
+        image = (_stored(path, page, picture, image) if inside else None) or image
 
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")

@@ -34,10 +34,36 @@ def test_returns_png_bytes(tmp_path):
     assert data.startswith(b"\x89PNG")
 
 
-def test_the_crop_has_the_size_of_the_picture_at_150_dpi(tmp_path):
-    image = crop(tmp_path, 0)               # 144 x 72 points = 2 x 1 inch = 300 x 150 pixels
+def test_a_stored_picture_is_used_with_its_own_pixels_not_re_drawn(tmp_path):
+    image = crop(tmp_path, 0)               # stored as 60 x 30 pixels, drawn 144 x 72 points
+    assert image.size == (60, 30)
+
+
+def test_a_picture_with_text_over_it_is_re_drawn_at_150_dpi(tmp_path):
+    path = str(tmp_path / "over.pdf")
+    pdf = canvas.Canvas(path, pagesize=letter)
+    pdf.drawImage(ImageReader(Image.new("RGB", (60, 30), "white")), 100, 500, width=144, height=72)
+    pdf.setFillColorRGB(0, 0, 0)
+    pdf.rect(100, 500, 144, 72, fill=1)     # drawn over the whole picture: the stored pixels are not what is seen
+    pdf.showPage()
+    pdf.save()
+    image = Image.open(io.BytesIO(crop_image(path, find_images(path)[0])))
+    assert image.width == pytest.approx(300, abs=3) and image.height == pytest.approx(150, abs=3)   # 2 x 1 inch
+
+
+def test_a_picture_drawn_upside_down_is_re_drawn(tmp_path):
+    path = str(tmp_path / "flip.pdf")
+    top_red = Image.new("RGB", (60, 30), "blue")
+    top_red.paste((255, 0, 0), (0, 0, 60, 15))
+    pdf = canvas.Canvas(path, pagesize=letter)
+    pdf.translate(100, 572)
+    pdf.scale(1, -1)                        # flipped: the stored top is drawn at the bottom
+    pdf.drawImage(ImageReader(top_red), 0, 0, width=144, height=72)
+    pdf.showPage()
+    pdf.save()
+    image = Image.open(io.BytesIO(crop_image(path, find_images(path)[0]))).convert("RGB")
     assert image.width == pytest.approx(300, abs=3)
-    assert image.height == pytest.approx(150, abs=3)
+    assert image.getpixel((10, 5))[2] > 200                  # what the page shows: blue at the top
 
 
 def test_the_crop_shows_the_picture_not_the_rest_of_the_page(tmp_path):
