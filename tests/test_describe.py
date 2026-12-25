@@ -76,3 +76,11 @@ def test_the_models_own_words_keep_a_number_only_when_it_is_printed_on_the_chart
     assert ai_description(text, printed=[2.6, 9.2]) == \
         "AI description. Unemployment ranged from a low of around 2.7% to a high of 9.2%."
     assert ai_description("It rose from 2000 to 2020.", printed=[2021]) == "AI description. It rose from 2000 to 2020."
+
+
+def test_a_money_unit_keeps_its_size_from_the_axis_title():
+    from pdfaccess.describe import describe
+    data = {"type": "bar", "title": "", "x_label": "", "y_label": "Expenditure in billion GBP", "unit": "\u00a3",
+            "categories": ["1996", "2019"], "values": [5.7, 12.1]}
+    assert "1996 is 5.7 billion pounds" in describe(data)
+    assert "5.7 percent" in describe(dict(data, unit="%", y_label="Share in billion"))
