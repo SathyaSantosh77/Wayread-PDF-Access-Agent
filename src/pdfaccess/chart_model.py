@@ -38,6 +38,7 @@ MAX_POINTS = 50       # the longest real list seen is 37 points; a list this lon
 SCHEMA = {
     "type": "object",
     "properties": {
+        "description": _TEXT,                            # first, so the model looks at the chart before listing data
         "type": {"type": "string", "enum": ["bar", "line", "pie", "donut", "scatter", "table", "unknown"]},
         "title": _TEXT,
         "x_label": _TEXT,
@@ -51,11 +52,12 @@ SCHEMA = {
         "scatter_points": {"type": "array", "maxItems": MAX_POINTS, "items": {
             "type": "object", "properties": {"x": _VALUE, "y": _VALUE}, "required": ["x", "y"]}},
     },
-    "required": ["type", "title", "x_label", "y_label", "unit", "series"],
+    "required": ["description", "type", "title", "x_label", "y_label", "unit", "series"],
 }
 
 PROMPT = (
-    "Read the data in this chart image and reply with JSON only, never sentences. "
+    "Read the data in this chart image and reply with JSON only. "
+    "description: one or two short sentences saying in words what the chart shows, with no numbers. "
     "type: the kind of chart; table for a picture of a table; unknown for anything else. "
     'title, x_label, y_label: the title and axis titles printed on the chart, or "". '
     'unit: the sign printed with the values, or "". '
@@ -80,7 +82,7 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
         "model": model,
         "stream": False,
         "format": SCHEMA,
-        "options": {"temperature": 0, "num_predict": 2048},   # room for 2-3 full lists (MAX_POINTS stops a runaway one)
+        "options": {"temperature": 0, "num_predict": 2048},   # room for the description and 2-3 full lists
         "messages": [{"role": "user", "content": PROMPT, "images": [image_text]}],
     }
 

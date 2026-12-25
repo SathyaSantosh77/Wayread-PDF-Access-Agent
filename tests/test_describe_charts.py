@@ -573,3 +573,19 @@ def test_the_first_picture_waits_longer_while_the_model_loads(tmp_path, monkeypa
     monkeypatch.setattr(node, "ask_chart_data", ask)
     node.describe_charts(state_for(path))
     assert timeouts == [node.FIRST_CHART_TIMEOUT, node.CHART_TIMEOUT, node.CHART_TIMEOUT]   # even if the first timed out
+
+
+def test_a_chart_with_no_data_gets_the_models_own_words_marked_as_not_checked(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "scatter", "points": [], "description": "Dots rising from left to right. Up to 40 units."}]
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == ["AI description, not checked. Dots rising from left to right."]
+    assert "agent:chart-ai-words-only" in ids(result) and "agent:chart-not-read" not in ids(result)
+
+
+def test_a_chart_with_no_data_and_no_usable_words_keeps_its_placeholder(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "bar", "categories": [], "values": [], "description": "About 25 percent."}]
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == [PLACEHOLDER.format(1)]
+    assert "agent:chart-not-read" in ids(result)

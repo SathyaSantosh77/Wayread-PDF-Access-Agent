@@ -85,9 +85,10 @@ def test_an_unusable_answer_raises_bad_model_answer(answer):
 
 def test_a_list_that_reaches_the_point_limit_counts_as_cut_off():
     points = [{"label": str(i), "value": 0} for i in range(MAX_POINTS)]
-    runaway = {"type": "line", "title": "", "x_label": "", "y_label": "", "unit": "",
+    runaway = {"type": "line", "title": "", "x_label": "", "y_label": "", "unit": "", "description": "",
                "series": [{"name": "", "points": points}]}
     with FakeOllama(answer=json.dumps(runaway)) as fake:
         with pytest.raises(BadModelAnswer, match="limit"):
             ask_chart_data(IMAGE, host=fake.url)
     assert SCHEMA["properties"]["series"]["items"]["properties"]["points"]["maxItems"] == MAX_POINTS
+    assert list(SCHEMA["properties"])[0] == "description"      # words first, before the data

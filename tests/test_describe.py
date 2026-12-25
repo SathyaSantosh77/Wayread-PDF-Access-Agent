@@ -60,3 +60,11 @@ def test_single_bar_does_not_claim_highest_and_lowest():
 def test_unusable_data_raises_value_error(bad):
     with pytest.raises(ValueError):
         describe_bar(dict(SALES, **bad))
+
+
+def test_the_models_own_words_drop_numbers_stop_at_40_words_and_say_they_are_not_checked():
+    from pdfaccess.describe import ai_description
+    assert ai_description("Sales grew fast. They hit 40% in 2020. Then fell") == "AI description, not checked. Sales grew fast. Then fell."
+    assert ai_description("In 2020: 5.") is None and ai_description("") is None
+    assert ai_description("Support for the U.S. campaign since 2014. Most approve.") == "AI description, not checked. Most approve."
+    assert len(ai_description("word " * 60).split()) == 4 + 40
