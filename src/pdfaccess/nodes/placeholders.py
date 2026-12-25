@@ -7,6 +7,8 @@ import re
 
 import pikepdf
 
+from ..fixers.untagged_pictures import tag_untagged_pictures
+
 GENERIC_ALT = re.compile(r"^\s*(image|figure|picture|graphic)?\s*\d*\s*$", re.IGNORECASE)
 SCAN_ALT = "Scanned picture of page {}. Its text was read with OCR and follows in the document."
 OUR_PLACEHOLDER = re.compile(r"^Image on page (\d+|unknown)\. No description available yet\.$")
@@ -54,6 +56,7 @@ def placeholders(state):
     path = state["working_pdf"]
     changed = pending = forms = 0
     ocr_pages = set(state.get("ocr_pages", []))
+    added, added_notes = tag_untagged_pictures(path, skip_pages=ocr_pages)   # real pictures with no tag (W488)
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
         tree = pdf.Root.get("/StructTreeRoot")
         page_of = {page.obj.objgen: n for n, page in enumerate(pdf.pages, start=1)}
@@ -89,6 +92,7 @@ def placeholders(state):
         issues.append({"id": "agent:form-field-labels", "source": "agent", "fixable": False, "count": forms,
                        "description": f"{_n(forms, 'form field is', 'form fields are')} labelled only 'Annotation', so a screen reader cannot say what to type."})
     notes = [f"{_n(changed, 'unhelpful image label was', 'unhelpful image labels were')} replaced with an honest placeholder."] if changed else []
+    notes = added_notes + notes
     return {"placeholders_pending": pending, "agent_issues": issues, "notes": notes}
 
 
