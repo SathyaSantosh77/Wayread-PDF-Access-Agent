@@ -118,3 +118,24 @@ def test_the_estimate_sentence_still_ends_a_line_with_gaps():
 def test_an_axis_title_ending_in_a_full_stop_gets_one_full_stop():
     data = {"type": "bar", "title": "", "x_label": "", "y_label": "Share of adults.", "categories": ["a"], "values": [1]}
     assert "The vertical axis is Share of adults. There" in describe(data)
+
+
+REGIONS = {"type": "pie", "labels": ["West", "Midwest", "South"], "values": [69, 65, 68]}   # each its own share
+
+
+def test_pie_values_printed_with_a_percent_sign_are_said_as_printed():
+    text = describe(dict(REGIONS, printed_percent=True))
+    assert "West is 69%, Midwest is 65%, South is 68%" in text
+
+
+def test_pie_values_with_no_percent_sign_are_still_turned_into_shares():
+    assert "West is 34.2%" in describe(REGIONS)                     # 69 of 202
+
+
+def test_the_check_knows_when_every_value_was_printed_with_a_percent_sign(monkeypatch):
+    from pdfaccess import chart_check
+    printed = [(69, "%", (0, 0, 9, 9)), (65, "%", (20, 0, 9, 9)), (68, "%", (40, 0, 9, 9))]
+    monkeypatch.setattr(chart_check, "read_printed_numbers", lambda png: printed)
+    assert chart_check.verify_chart(b"", REGIONS)["printed_percent"] is True
+    monkeypatch.setattr(chart_check, "read_printed_numbers", lambda png: [(n, None, b) for n, _u, b in printed])
+    assert chart_check.verify_chart(b"", REGIONS)["printed_percent"] is False

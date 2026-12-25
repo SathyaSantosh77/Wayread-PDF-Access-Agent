@@ -219,11 +219,15 @@ def verify_chart(png_bytes, data):
     try:
         printed = read_printed_numbers(png_bytes)
         verified, detail = check_chart(data, printed)
-        numbers = [n for n, _u in _usable(data, printed or [])]
+        usable = _usable(data, printed or [])
     except Exception as error:                        # never block the description on the check
-        verified, detail, numbers = None, f"the check failed ({type(error).__name__})", []
+        verified, detail, usable = None, f"the check failed ({type(error).__name__})", []
+    numbers = [n for n, _u in usable]
     values = [v for v, _u in _model_values(data)]
     around = [v for v in values if near(v, numbers)]
     # every value printed or near a printed number: "around" already says which are a little off
     checked = bool(values) and all(v in around or any(agrees(v, p) for p in numbers) for v in values)
-    return dict(data, verified=verified, verified_detail=detail, printed=numbers, around=around, all_checked=checked)
+    # every value printed with a % sign: they are percentages as printed, even when the model gave no unit
+    percent = bool(values) and all(any(agrees(v, n) and u == "%" for n, u in usable) for v in values)
+    return dict(data, verified=verified, verified_detail=detail, printed=numbers, around=around, all_checked=checked,
+                printed_percent=percent)
