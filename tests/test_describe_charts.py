@@ -589,3 +589,11 @@ def test_a_chart_with_no_data_and_no_usable_words_keeps_its_placeholder(tmp_path
     result = node.describe_charts(state_for(path))
     assert alts(path) == [PLACEHOLDER.format(1)]
     assert "agent:chart-not-read" in ids(result)
+
+
+def test_a_described_chart_starts_with_the_models_overview_then_our_sentence(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [dict(BAR, description="Sales rose every year.")]
+    node.describe_charts(state_for(path))
+    assert alts(path) == ["AI description, not checked. Sales rose every year. Details: "
+                          + describe(dict(BAR, verified=None))]

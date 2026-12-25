@@ -24,6 +24,7 @@ from .placeholders import placeholder_figures, set_figure_description
 from .validate import validate
 
 PENDING_ID = "agent:chart-descriptions-pending"
+DETAILS = "Details:"     # where the model's unchecked words end and our sentence begins
 SUPPORTED_TYPES = {"bar", "line", "pie", "donut", "scatter", "table"}
 CHART_TIMEOUT = 120                                  # seconds the model may take for one picture
 FIRST_CHART_TIMEOUT = 300                            # the first picture also waits for the model to load into memory
@@ -160,6 +161,9 @@ def describe_charts(state):
             page_text = _page_text(path, picture["page"], texts)
             try:
                 sentence = describe(data, page_text=page_text)
+                overview = ai_description(data.get("description"), data.get("printed") or ())
+                if overview:                             # the model's own words first, then the numbers we wrote
+                    sentence = f"{overview} {DETAILS} {sentence}"
             except ValueError:
                 kind = str(data.get("type", "")).lower()
                 empty = kind in SUPPORTED_TYPES and _no_data(data)      # a chart, but the model read no values
