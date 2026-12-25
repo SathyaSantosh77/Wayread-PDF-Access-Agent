@@ -11,6 +11,7 @@ from .glyph_widths import fix_glyph_widths
 from .headings import fix_heading_levels
 from .links import add_link_descriptions, tag_untagged_links
 from .small_fixes import add_identity_cid_to_gid_map, fill_file_names, name_unnamed_layer_configs, remove_bad_charsets, show_layers
+from .tables import fix_table_rows
 from .unicode_map import add_missing_unicode_maps
 
 # veraPDF rule id ("clause-test") -> (short name for the developer log, function)
@@ -30,6 +31,9 @@ REGISTRY = {
     "7.18.5-1": ("links without a tag", tag_untagged_links),
     "7.4.2-1": ("heading levels that skip", fix_heading_levels),
     "7.21.5-1": ("glyph widths that disagree with the font", fix_glyph_widths),
+    "7.2-41": ("table rows of different widths", fix_table_rows),
+    "7.2-42": ("table rows of different widths", fix_table_rows),
+    "7.2-43": ("table rows of different widths", fix_table_rows),
     "7.18.4-2": ("form tags holding more than one field", split_form_tags),
     "7.18.4-1": ("form fields without a tag or description", tag_form_fields),
     "7.18.1-3": ("form fields without a tag or description", tag_form_fields),
