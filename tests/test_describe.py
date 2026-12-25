@@ -84,3 +84,11 @@ def test_a_money_unit_keeps_its_size_from_the_axis_title():
             "categories": ["1996", "2019"], "values": [5.7, 12.1]}
     assert "1996 is 5.7 billion pounds" in describe(data)
     assert "5.7 percent" in describe(dict(data, unit="%", y_label="Share in billion"))
+
+
+def test_a_line_that_skips_every_other_quarter_says_points_may_be_missing():
+    from pdfaccess.describe import SKIPPED_SENTENCE, describe
+    line = {"type": "line", "title": "", "x_label": "", "y_label": "", "series": [{"name": "Change", "values": [1, 2, 3, 4]}]}
+    assert SKIPPED_SENTENCE in describe(dict(line, categories=["2010 Q1", "2010 Q3", "2011 Q1", "2011 Q3"]))
+    assert SKIPPED_SENTENCE not in describe(dict(line, categories=["2010 Q1", "2010 Q2", "2010 Q3", "2010 Q4"]))
+    assert SKIPPED_SENTENCE not in describe(dict(line, categories=["2000", "2002", "2004", "2006"]))
