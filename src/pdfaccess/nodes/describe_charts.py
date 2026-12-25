@@ -13,7 +13,7 @@ import shutil
 
 from ..chart_check import verify_chart
 from ..chart_model import BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data
-from ..describe import _already_on_the_page, ai_description, describe
+from ..describe import _already_on_the_page, ai_description, describe, short_with_table
 from ..errors_db import ErrorsDB
 from ..matching import match_pictures
 from ..pdf_images import crop_image
@@ -124,6 +124,8 @@ def describe_charts(state):
     checked = {True: [], False: [], None: []}         # verified flag -> pages of described charts
     real_tables = 0                                  # table pictures turned into real tables
     layer_failed = []                                # (page, reason): described in words instead
+    chart_tables = []                                # pages of charts with a short sentence and a real table
+    chart_table_failed = []                          # (page, reason): the chart keeps its full sentence
     notes_per_chart = []                             # one line per described chart: verified or estimated
     failed_charts = []                               # (page, step, error type, description): failed in one of the six steps
     error_ids = []                                   # the id of each failed chart in the error database, or None
@@ -158,9 +160,11 @@ def describe_charts(state):
                 step = STEP_CHECK
                 data = verify_chart(image, data)          # are the numbers printed on the chart? (never raises)
             step = STEP_DESCRIBE
+            overview = short = None
             page_text = _page_text(path, picture["page"], texts)
             try:
                 sentence = describe(data, page_text=page_text)
+                short = None if data.get("geometry") else short_with_table(data, page_text)
                 overview = ai_description(data.get("description"), data.get("printed") or ())
                 if overview:                             # the model's own words first, then the numbers we wrote
                     sentence = f"{overview} {DETAILS} {sentence}"
@@ -184,8 +188,24 @@ def describe_charts(state):
                     described += 1
                     continue
                 layer_failed.append((picture["page"], why))
+            written = False                              # True once the table layer has saved the description too
+            if short:
+                # Many values: a short sentence for the Figure, and every value in a real table after it.
+                text, columns, rows = short
+                name = str(data.get("title") or data.get("y_label") or "").strip()
+                table = {"columns": columns, "rows": rows, "title": f"Values for {name}" if name else "Chart values",
+                         "geometry": {"size": (len(columns), len(rows) + 1), "x_lines": list(range(len(columns) + 1)),
+                                      "y_lines": list(range(len(rows) + 2))}}       # an even grid over the picture
+                step = STEP_TABLE_LAYER
+                written, why = add_table_layer(path, figure["objgen"], picture, table,
+                                               alt=f"{overview} {DETAILS} {text}" if overview else text)
+                if written:
+                    chart_tables.append(picture["page"])
+                else:
+                    chart_table_failed.append((picture["page"], why))
             step = STEP_WRITE
-            set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
+            if not written:
+                set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
             described += 1
             if "verified" in data:
                 checked[data["verified"]].append(picture["page"])
@@ -274,10 +294,16 @@ def describe_charts(state):
         issues.append(_issue("agent:chart-type-unsupported",
                              f"{_n(len(unsupported), 'picture is', 'pictures are')} not a chart type the agent can describe "
                              f"yet (bar, line, pie, donut, scatter, table). Pages: {_pages(unsupported)}.", len(unsupported)))
+    if chart_tables:
+        notes.append(f"{_n(len(chart_tables), 'chart has', 'charts have')} a short description and a real table "
+                     f"with every value. Pages: {_pages(chart_tables)}.")
+    for page, why in chart_table_failed:
+        notes.append(f"The chart on page {page} keeps its full description, not a short one with a table ({why}).")
     if real_tables:
         notes.append(f"{_n(real_tables, 'table picture was', 'table pictures were')} turned into "
                      f"{'a real table' if real_tables == 1 else 'real tables'}: invisible text over the picture, "
                      "so a screen reader can move cell by cell. The picture looks the same.")
+    if real_tables or chart_tables:
         again = validate({"working_pdf": path})                # the file changed, so check it again
         notes.append("Checked again after adding real tables. " + " ".join(again.get("notes", [])))
         validator = {k: again[k] for k in ("validated", "validator_issues") if k in again}

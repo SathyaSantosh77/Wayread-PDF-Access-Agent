@@ -203,6 +203,93 @@ def describe_grouped_bar(data):
     return " ".join(part for part in parts if part)
 
 
+SHORT_LIMIT = 8          # more values than this: a short sentence, and every value goes in a real table after it
+TABLE_SENTENCE = "All values are in the table that follows."
+
+
+def _series_names(names):
+    """"Week ending March 8, April 12 and May 3": the words every name starts with are said once."""
+    words = [name.split() for name in names]
+    same = 0
+    while all(len(w) > same + 1 for w in words) and len({w[same].casefold() for w in words}) == 1:
+        same += 1
+    return _join([names[0]] + [" ".join(w[same:]) for w in words[1:]])
+
+
+def _grouped_short(data):
+    """Grouped bars: how many groups and series and their names, then each series' highest and lowest."""
+    categories, series = data["categories"], data["series"]
+    names = [str(entry.get("name") or "").strip() or f"Series {n}" for n, entry in enumerate(series, start=1)]
+    groups = [str(group) for group in categories]
+    parts = [_opener("Bar chart", data), f"There are {len(groups)} groups and {len(series)} series.",
+             f"The groups are {_join(groups)}.", f"The series are {_series_names(names)}.", _axes(data)]
+    for name, entry in zip(names, series):
+        ends = []
+        for word, target in (("highest", max(entry["values"])), ("lowest", min(entry["values"]))):
+            where = _join([group for group, value in zip(groups, entry["values"]) if value == target])
+            ends.append(f"{word} is {where} at {_amount(target, data)}")
+        parts.append(f"{name}: {ends[0]}, {ends[1]}.")
+    rows = [[group] + [_amount(entry["values"][i], data) for entry in series] for i, group in enumerate(groups)]
+    return parts, ["Group"] + names, rows, len(groups) * len(series)
+
+
+def _bar_short(data):
+    """One series of bars: how many, then the 3 highest and the 3 lowest."""
+    bars = sorted(zip(data["categories"], data["values"]), key=lambda bar: bar[1], reverse=True)
+    top = _join([f"{name} at {_amount(value, data)}" for name, value in bars[:3]])
+    bottom = _join([f"{name} at {_amount(value, data)}" for name, value in reversed(bars[-3:])])
+    parts = [_opener("Bar chart", data), _axes(data), f"There are {len(bars)} bars.",
+             f"The 3 highest are {top}.", f"The 3 lowest are {bottom}."]
+    rows = [[str(name), _amount(value, data)] for name, value in zip(data["categories"], data["values"])]
+    return parts, ["Name", "Value"], rows, len(bars)
+
+
+def _line_short(data):
+    """Line charts already say only each line's start, end, highest and lowest: the table adds every point."""
+    series = data["series"]
+    names = [str(line.get("name") or "").strip() or f"Line {n}" for n, line in enumerate(series, start=1)]
+    rows = [[str(label)] + ["" if line["values"][i] is None else _amount(line["values"][i], data) for line in series]
+            for i, label in enumerate(data["categories"])]
+    count = sum(value is not None for line in series for value in line["values"])
+    return [describe_line(data)], [_axis_label(data.get("x_label"), data) or "Point"] + names, rows, count
+
+
+def _scatter_short(data):
+    """Scatter plots already give only the ranges when there are many points: the table adds every point."""
+    columns = [_axis_label(data.get("x_label"), data) or "Horizontal", _axis_label(data.get("y_label"), data) or "Vertical"]
+    rows = [[_show(x), _amount(y, data)] for x, y in data["points"]]
+    return [describe_scatter(data)], columns, rows, len(rows)
+
+
+def short_with_table(data, page_text=None):
+    """Bar, line and scatter charts with more than SHORT_LIMIT values: (short sentence, table columns, table rows),
+    else None. The sentence gives the shape of the chart; every value goes in the table that follows it.
+    Call it only after describe() accepted the data. Pie charts keep their full sentence."""
+    kind = str(data.get("type", "")).lower()
+    if kind not in ("bar", "line", "scatter"):
+        return None
+    data = _with_numbers(data)
+    if data.get("title") and _already_on_the_page(data["title"], page_text):
+        data = dict(data, title="")
+    series = data.get("series") if isinstance(data.get("series"), list) else []
+    if kind == "bar" and len(series) > 1:
+        parts, columns, rows, count = _grouped_short(data)
+    elif kind == "bar":
+        if series and "values" not in data:                   # one series: an ordinary bar chart
+            data = dict(data, values=series[0].get("values"))
+        parts, columns, rows, count = _bar_short(data)
+    elif kind == "line":
+        parts, columns, rows, count = _line_short(data)
+    else:
+        parts, columns, rows, count = _scatter_short(data)
+    if count <= SHORT_LIMIT:
+        return None
+    if "verified" in data and data["verified"] is not True and not data.get("all_checked"):
+        parts.append(ESTIMATE_SENTENCE)
+    parts.append(TABLE_SENTENCE)
+    return " ".join(part for part in parts if part), columns, rows
+
+
 def describe_bar(data):
     series = data.get('series')
     if isinstance(series, list) and len(series) > 1:            # grouped or stacked bars
