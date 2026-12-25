@@ -137,3 +137,22 @@ def test_a_run_of_empty_cells_becomes_one_wide_cell_and_the_grid_stays_regular(t
         second = table.K[2].K                                         # row ["y", "", "z", ""]: TH, TD, TD(z), TD
         assert [str(c.S) for c in second] == ["/TH", "/TD", "/TD", "/TD"]
         assert not any("/ColSpan" in c.get("/A", {}) for c in second)
+
+
+def test_a_page_that_moves_the_coordinate_system_still_gets_the_table_in_the_right_place(tmp_path):
+    path, figure = make_pdf(tmp_path / "a.pdf")
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:    # top-level cm, as many PDF makers write it
+        pdf.pages[0].obj.Contents = pdf.make_stream(b"1 0 0 1 0 0 cm 0.5 0 0 0.5 0 0 cm\n" + pdf.pages[0].obj.Contents.read_bytes())
+        pdf.save(path)
+    done, why = table_layer.add_table_layer(path, figure, PICTURE, DATA)
+    assert done and why is None
+    with pdfplumber.open(path) as pdf:
+        words = {w["text"]: w for w in pdf.pages[0].extract_words()}
+    assert 100 <= words["Process"]["x0"] <= 160 and 100 <= words["Process"]["top"] <= 170
+
+
+def test_the_picture_can_keep_its_own_description(tmp_path):
+    path, figure = make_pdf(tmp_path / "a.pdf")
+    done, _ = table_layer.add_table_layer(path, figure, PICTURE, DATA, alt="Bar chart. All values are in the table that follows.")
+    assert done
+    assert any("Alt: Bar chart. All values are in the table that follows." in line for line in tree_lines(path))

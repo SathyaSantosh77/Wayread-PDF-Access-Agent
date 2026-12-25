@@ -23,8 +23,8 @@ def _escape(raw):
 
 
 def _content_is_clean(page):
-    """True when the page's drawing instructions are balanced (q/Q) and leave the coordinate system alone
-    at the top level, so our coordinates mean what we think they mean."""
+    """True when the page's drawing instructions are balanced (q/Q), so wrapping them in q ... Q puts the
+    coordinate system back to the page's own before our text is drawn."""
     depth = 0
     for operands, operator in pikepdf.parse_content_stream(page):
         op = str(operator)
@@ -34,8 +34,6 @@ def _content_is_clean(page):
             depth -= 1
             if depth < 0:
                 return False
-        elif op == "cm" and depth == 0:
-            return False
     return depth == 0
 
 
@@ -45,9 +43,9 @@ def figure_text(title=None):
     return "Picture of the table that follows."
 
 
-def add_table_layer(path, figure_objgen, picture, data):
+def add_table_layer(path, figure_objgen, picture, data, alt=None):
     """Add the invisible text and the Table structure. Return (True, None) or (False, reason).
-    The file is only saved when everything worked."""
+    The file is only saved when everything worked. alt: the picture's description (default: a pointer to the table)."""
     geometry = data.get("geometry")
     if not geometry:
         return False, "the table's cell positions are not known"
@@ -78,7 +76,7 @@ def add_table_layer(path, figure_objgen, picture, data):
         if not isinstance(resources, pikepdf.Dictionary):
             return False, "the page has no resources of its own"
         if not _content_is_clean(page):
-            return False, "the page's drawing instructions change the coordinate system"
+            return False, "the page's drawing instructions are not balanced"
 
         root = pdf.Root.get("/StructTreeRoot")
         parent_tree = root.get("/ParentTree") if root is not None else None
@@ -178,7 +176,8 @@ def add_table_layer(path, figure_objgen, picture, data):
             Encoding=pikepdf.Name.WinAnsiEncoding))
         contents = page.obj.get("/Contents")
         existing = list(contents) if isinstance(contents, pikepdf.Array) else [contents]
-        page.obj.Contents = pikepdf.Array(existing + [pdf.make_stream(bytes(stream))])
+        page.obj.Contents = pikepdf.Array([pdf.make_stream(b"q\n")] + existing     # the page's own drawing, then
+                                          + [pdf.make_stream(b"Q\n" + bytes(stream))])  # our text on the page's coordinates
 
         siblings = parent.get("/K")
         if isinstance(siblings, pikepdf.Array):
@@ -186,7 +185,7 @@ def add_table_layer(path, figure_objgen, picture, data):
             siblings.insert((places[0] + 1) if places else len(siblings), table)
         else:
             parent.K = pikepdf.Array([siblings, table]) if siblings is not None else pikepdf.Array([table])
-        figure.Alt = pikepdf.String(figure_text(data.get("title", "")))
+        figure.Alt = pikepdf.String(alt or figure_text(data.get("title", "")))
         figure["/PDFAccessAIWritten"] = True
         table["/PDFAccessAIWritten"] = True
         pdf.save(path)
