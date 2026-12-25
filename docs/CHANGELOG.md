@@ -1,3 +1,12 @@
+## Version 0.2.0 (2026-12-25)
+- Charts: bar, line and scatter charts with more than 8 values get a short description and a real table with every value. Descriptions start with the model's overview, say the unit named in the axis title, say pie percentages as printed, and say "around" for values a little off the printed numbers.
+- Charts are read from the picture's own stored pixels instead of a re-drawn copy (513 to 580 of 690 values right on 50 ChartQA charts).
+- Big chart pictures get more model room automatically instead of failing. The model is unloaded every 10 charts and at the end of each document, so its memory no longer keeps growing.
+- A failed chart no longer stops the others; each failure gets an error id stored in a small database.
+- PDF/UA fixes: links, form fields, skipped heading levels, embedded fonts and glyph widths, embedded files, hidden layers, uneven table rows, drawings and artifacts.
+- On 213 test PDFs: 206 pass the PDF/UA check (85 before these changes).
+
+
 ## New default chart model: qwen3-vl:4b-instruct (2026-12-05)
 - The default vision model is now `qwen3-vl:4b-instruct` (3.3 GB download) instead of `qwen2.5vl:7b` (6.0 GB). One setting, `DEFAULT_MODEL` in `chart_model.py`, is used by the program, `pdfaccess check`, the window and `--model`'s help.
 - Measured on the same 50 ChartQA charts with the same code: 48/50 described (7B: 49/50), 86.8% of values within 5% (7B: 85.3%), 25 charts verified against printed numbers (7B: 26), median 9.9 s per chart (7B: 11.4 s), 3.6 GB memory while loaded (7B: 5.4 GB). Two runs gave identical results.
