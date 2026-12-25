@@ -14,6 +14,12 @@ ESTIMATE_SENTENCE = "These values are estimates read from the picture and may be
 
 UNIT_WORDS = {"%": "percent", "$": "dollars", "€": "euros", "£": "pounds", "¥": "yen"}
 _SCALE = re.compile(r"\b(thousand|million|billion|trillion)s?\b", re.IGNORECASE)
+# Money named in an axis title ("Revenue in million U.S. dollars"): it beats the sign the model guessed.
+_MONEY_NAMES = [("$", r"\bdollars?\b|\busd\b"), ("€", r"\beuros?\b|\beur\b"),
+                ("£", r"\b(british|sterling) pounds?\b|\bpounds? sterling\b|\bgbp\b"), ("¥", r"\byen\b|\bjpy\b")]
+# A measure named in an axis title ("kg"): the numbers are not money, whatever sign the model guessed.
+_MEASURE = re.compile(r"\b(kg|kilograms?|tonnes?|tons|ha|hectares?|km|kilomet(re|er)s?|met(re|er)s?|lit(re|er)s?)\b",
+                      re.IGNORECASE)
 
 
 def parse_number_unit(value):
@@ -69,6 +75,15 @@ def _numbers(values, units):
     return [number for number, _unit in parsed]
 
 
+def _axis_unit(data):
+    """The money sign an axis title names, "" when it names a measure such as kg instead, None when neither."""
+    text = " ".join(str(data.get(axis) or "") for axis in ("y_label", "x_label"))
+    for sign, pattern in _MONEY_NAMES:
+        if re.search(pattern, text, re.IGNORECASE):
+            return sign
+    return "" if _MEASURE.search(text) else None
+
+
 def _with_numbers(data):
     """A copy of the model's answer where numbers written as text ("17.75%", "1,234") are real numbers, and
     data["unit"] is ONE unit sign from UNIT_WORDS or None. Raises ValueError (= the honest placeholder) when the
@@ -87,6 +102,9 @@ def _with_numbers(data):
     if len(found) > 1 or (stated and found and found != {stated}):
         raise ValueError("the values carry different units, so the numbers cannot be read with confidence")
     data["unit"] = stated or (found.pop() if found else None)
+    named = _axis_unit(data)
+    if named is not None and data["unit"] != "%":              # the axis title says what the numbers are
+        data["unit"] = named or None
     # "Expenditure in billion GBP": a money unit keeps its size, so 5.7 is said "5.7 billion pounds"
     sizes = [_SCALE.search(str(data.get(axis) or "")) for axis in ("y_label", "x_label")]
     size = next((found.group(1).lower() for found in sizes if found), None)

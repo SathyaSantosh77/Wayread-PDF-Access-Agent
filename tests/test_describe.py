@@ -1,6 +1,6 @@
 import pytest
 
-from pdfaccess.describe import TABLE_SENTENCE, describe_bar, short_with_table
+from pdfaccess.describe import TABLE_SENTENCE, describe, describe_bar, short_with_table
 
 SALES = {"type": "bar", "title": "Quarterly sales", "x_label": "Quarter", "y_label": "Sales (thousands)",
          "categories": ["Q1", "Q2", "Q3", "Q4"], "values": [12, 18, 9, 20]}
@@ -151,3 +151,15 @@ def test_scatter_plots_put_every_point_in_the_table():
 def test_pie_charts_keep_their_full_sentence():
     pie = {"type": "pie", "labels": list("ABCDEFGHI"), "values": [20, 15, 15, 10, 10, 10, 10, 5, 5]}
     assert short_with_table(pie) is None
+
+
+def test_the_money_named_in_the_axis_title_beats_the_models_sign():
+    chart = dict(SALES, y_label="Market size in billion U.S. dollars", unit="€")
+    text = describe(chart)
+    assert "billion dollars" in text and "euros" not in text
+
+
+def test_an_axis_in_kg_is_not_money_whatever_sign_the_model_gave():
+    chart = dict(SALES, x_label="kg", y_label="", unit="€", values=[214.9, 210, 191.7, 96.6])
+    text = describe(chart)
+    assert "214.9" in text and "euros" not in text
