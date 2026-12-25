@@ -10,7 +10,7 @@ from .forms import split_form_tags, tag_form_fields
 from .glyph_widths import fix_glyph_widths
 from .headings import fix_heading_levels
 from .links import add_link_descriptions, tag_untagged_links
-from .small_fixes import add_identity_cid_to_gid_map, name_unnamed_layer_configs, remove_bad_charsets, show_layers
+from .small_fixes import add_identity_cid_to_gid_map, fill_file_names, name_unnamed_layer_configs, remove_bad_charsets, show_layers
 from .unicode_map import add_missing_unicode_maps
 
 # veraPDF rule id ("clause-test") -> (short name for the developer log, function)
@@ -21,6 +21,7 @@ REGISTRY = {
     "7.21.3.2-1": ("CID fonts without a glyph map", add_identity_cid_to_gid_map),
     "7.10-1": ("unnamed layer configurations", name_unnamed_layer_configs),
     "7.10-2": ("layers switched by the viewer on its own", show_layers),
+    "7.11-1": ("embedded files missing one of their names", fill_file_names),
     "7.21.8-1": ("control codes drawn as missing glyphs", map_control_codes_to_space),
     "7.21.4.1-2": ("control codes drawn as missing glyphs", map_control_codes_to_space),
     "7.21.7-1": ("fonts without a Unicode map", add_missing_unicode_maps),

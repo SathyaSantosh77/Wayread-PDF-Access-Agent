@@ -7,6 +7,7 @@ import pikepdf
 from pdfaccess.fixers.control_codes import map_control_codes_to_space
 from pdfaccess.fixers.small_fixes import (
     add_identity_cid_to_gid_map,
+    fill_file_names,
     name_unnamed_layer_configs,
     remove_bad_charsets,
     show_layers,
@@ -133,6 +134,21 @@ def test_xmp_description_with_two_about_attributes_is_repaired(tmp_path):
         data = bytes(pdf.Root.Metadata.read_bytes())
     assert b' about=""' not in data.replace(b"rdf:about", b"")
     assert data.count(b'rdf:about=""') == 2                                # the valid attributes stay
+
+
+def test_an_embedded_file_gets_the_name_it_was_missing_and_none_is_made_up(tmp_path):
+    pdf = pikepdf.new()
+    data = pdf.make_stream(b"x")
+    names = [{"F": pikepdf.String("Press Quality.joboptions")}, {"UF": pikepdf.String("notes.xml")}, {}]
+    specs = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Filespec, EF=pikepdf.Dictionary(F=data), **n))
+             for n in names]
+    pdf.Root.Specs = pikepdf.Array(specs)
+    path = str(tmp_path / "f.pdf")
+    pdf.save(path)
+    assert fill_file_names(path) == 2
+    with pikepdf.open(path) as pdf:
+        got = [(str(s.get("/F", "")), str(s.get("/UF", ""))) for s in pdf.Root.Specs]
+    assert got == [("Press Quality.joboptions", "(Attachment) Press Quality.joboptions"), ("notes.xml",) * 2, ("", "")]
 
 
 def _layers(tmp_path, **default):
