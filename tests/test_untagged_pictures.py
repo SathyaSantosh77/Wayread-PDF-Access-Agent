@@ -84,7 +84,8 @@ def test_a_chart_inside_a_drawing_block_gets_one_figure_for_the_whole_block(tmp_
     assert drawing[at - 1][0] == "BDC" and drawing[at - 1][1][0] == "/Figure" and drawing[at + 1][0] == "EMC"
 
 
-def test_a_drawing_block_with_its_own_tags_is_left_alone(tmp_path):
-    path = _pdf(tmp_path, b"q 1 0 0 1 72 400 cm /Fm1 Do Q", block=b"/Figure <</MCID 5>> BDC q 300 0 0 200 0 0 cm /Im1 Do Q EMC")
-    tagged, notes = tag_untagged_pictures(path)
-    assert tagged == 0 and "1 reused drawing block(s)" in notes[0]
+def test_a_drawing_block_with_its_own_tags_or_artifacts_is_left_alone(tmp_path):
+    for inside in (b"/Figure <</MCID 5>> BDC", b"/Artifact BMC"):
+        path = _pdf(tmp_path, b"q 1 0 0 1 72 400 cm /Fm1 Do Q", block=inside + b" q 300 0 0 200 0 0 cm /Im1 Do Q EMC")
+        tagged, notes = tag_untagged_pictures(path)
+        assert tagged == 0 and "1 reused drawing block(s)" in notes[0]
