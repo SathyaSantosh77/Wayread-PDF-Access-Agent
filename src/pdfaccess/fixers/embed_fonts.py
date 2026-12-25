@@ -39,6 +39,7 @@ FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 FAMILIES = {"sans": "LiberationSans", "serif": "LiberationSerif", "mono": "LiberationMono",
             "dvsans": "DejaVuSans", "dvserif": "DejaVuSerif"}
 _STYLE_WORDS = re.compile(r"bold|italic|oblique|regular|roman")
+_MAKER_WORDS = re.compile(r"ltstd|lt|std|pro|com")             # font makers' labels: "HelveticaLTStd-Roman" is Helvetica
 SYMBOL_FONTS = {"ZapfDingbats": "D050000L", "Symbol": "StandardSymbolsPS"}    # same glyph names and widths
 
 
@@ -52,7 +53,7 @@ def classify(base_font):
     for prefix, family in (("helvetica", "sans"), ("arial", "sans"), ("timesnewroman", "serif"),
                            ("times", "serif"), ("couriernew", "mono"), ("courier", "mono")):
         if low.startswith(prefix):
-            rest = _STYLE_WORDS.sub("", low[len(prefix):])
+            rest = _MAKER_WORDS.sub("", _STYLE_WORDS.sub("", low[len(prefix):]))
             if rest:                                           # "black", "narrow", "condensed"...: not an exact match
                 return None
             return family, "bold" in low, ("italic" in low or "oblique" in low)
