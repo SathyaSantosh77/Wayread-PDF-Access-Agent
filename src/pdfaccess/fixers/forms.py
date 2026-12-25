@@ -1,0 +1,191 @@
+"""Two fixers for form fields (veraPDF rules 7.18.4-2, 7.18.4-1 and 7.18.1-3).
+
+  7.18.4-2  A Form tag holds more than its one field (other fields, or the field's printed text). A screen reader then
+            announces them as one thing. We give every field its own Form tag and move the rest next to it.
+  7.18.4-1  A visible field is not in a Form tag, so a screen reader never finds it. We add one where the field is in
+  7.18.1-3  reading order (the same placing as links), and give a field with no description (TU) the label printed just
+            left of it or just above it, only when that label is clear. A field with no clear label is listed instead.
+
+Only tags and descriptions change; the page and the fields themselves stay as they were.
+"""
+import re
+
+import pdfplumber
+import pikepdf
+
+from .links import _marked_content, _place
+
+GAP = 30                                                       # a label this close (points) counts as the field's label
+# The buttons the LaTeX animate package draws under an animation are icons with fixed names such as "0.PlayRight"
+# (animation 0). Only these exact names get words; any other button with no description is listed for a person.
+ANIMATE_BUTTONS = {"EndLeft": "Go to first frame", "StepLeft": "Step back one frame", "PlayLeft": "Play backwards",
+                   "PlayPauseLeft": "Play backwards or pause", "PlayRight": "Play", "PlayPauseRight": "Play or pause",
+                   "StepRight": "Step forward one frame", "EndRight": "Go to last frame", "Minus": "Slower",
+                   "Reset": "Default speed", "Plus": "Faster"}
+ANIMATE_NAME = re.compile(r"(\d+)\.(\w+)$|anm(\d+)$")
+
+
+def _animate_word(name):
+    """Words for an animate button or frame by its exact field name, else None."""
+    found = ANIMATE_NAME.fullmatch(name)
+    if found is None:
+        return None
+    if found.group(3) is not None or found.group(2).isdigit():   # "anm0" or "0.12": the animation itself
+        return f"Animation {int(found.group(1) or found.group(3)) + 1}"
+    return ANIMATE_BUTTONS.get(found.group(2))
+
+
+def _kids(element):
+    kids = element.get("/K")
+    return list(kids) if isinstance(kids, pikepdf.Array) else [] if kids is None else [kids]
+
+
+def _is_objr(kid):
+    return isinstance(kid, pikepdf.Dictionary) and kid.get("/Type") == "/OBJR"
+
+
+def _has_role(element):
+    attributes = element.get("/A")
+    attributes = list(attributes) if isinstance(attributes, pikepdf.Array) else [attributes]
+    return any(isinstance(a, pikepdf.Dictionary) and "/Role" in a for a in attributes)
+
+
+def split_form_tags(path):
+    """Give every field its own Form tag: a Form tag without a Role may hold only its one field. Its other contents
+    (more fields, the field's printed text) move to the tag around it, just before it. Returns how many were split."""
+    fixed = 0
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        root = pdf.Root.get("/StructTreeRoot")
+        if root is None or "/ParentTree" not in root:
+            return 0
+        tree = pikepdf.NumberTree(root.ParentTree)
+        role_map = root.get("/RoleMap", {})
+        todo, seen = [root], set()
+        while todo:
+            element = todo.pop()
+            for kid in _kids(element):
+                if isinstance(kid, pikepdf.Dictionary) and "/S" in kid and kid.objgen not in seen:
+                    seen.add(kid.objgen)
+                    todo.append(kid)
+            name = str(element.get("/S"))
+            kids, parent = _kids(element), element.get("/P")
+            fields = [kid for kid in kids if _is_objr(kid)]
+            if (str(role_map.get(name, name)) != "/Form" or _has_role(element) or not fields
+                    or kids == fields[:1] or not isinstance(parent, pikepdf.Dictionary)):
+                continue
+            moved = []
+            for kid in kids:
+                if _is_objr(kid):
+                    continue
+                if isinstance(kid, int) or (isinstance(kid, pikepdf.Dictionary) and "/MCID" in kid):
+                    page = kid.get("/Pg", element.get("/Pg")) if isinstance(kid, pikepdf.Dictionary) else element.get("/Pg")
+                    mcid = int(kid) if isinstance(kid, int) else int(kid.MCID)
+                    if page is None or "/StructParents" not in page:
+                        break                                   # cannot tell which page it is on: leave this tag alone
+                    numbers = tree[int(page.StructParents)]
+                    if mcid < len(numbers):
+                        numbers[mcid] = parent
+                    moved.append(pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=page, MCID=mcid))
+                else:
+                    kid["/P"] = parent                          # a tag inside the Form tag
+                    moved.append(kid)
+            else:
+                forms = [element]
+                element["/K"] = fields[0]
+                for field in fields[1:]:                        # one more Form tag for each further field
+                    form = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=element.S, P=parent,
+                                                                K=field))
+                    if "/Pg" in field:
+                        form["/Pg"] = field.Pg
+                    if "/StructParent" in field.Obj:
+                        tree[int(field.Obj.StructParent)] = form
+                    forms.append(form)
+                siblings = _kids(parent)
+                at = next(i for i, kid in enumerate(siblings) if isinstance(kid, pikepdf.Dictionary) and kid.objgen == element.objgen)
+                parent["/K"] = pikepdf.Array(siblings[:at] + moved + forms + siblings[at + 1:])
+                fixed += 1
+        if fixed:
+            pdf.save(path)
+    return fixed
+
+
+def _label(page, rect):
+    """The words printed just left of the field on its line, else the line just above it, when clear; else None."""
+    x0, y0, x1, y1 = rect
+    height = page.height
+    top, bottom = height - y1, height - y0                      # pdfplumber measures from the top
+    words = page.extract_words()
+    left = [w for w in words if w["x1"] <= x0 and x0 - w["x1"] < GAP + 200
+            and abs((w["top"] + w["bottom"]) / 2 - (top + bottom) / 2) < (bottom - top) / 2 + 2]
+    if left:
+        line = sorted(left, key=lambda w: w["x0"])
+        if x0 - line[-1]["x1"] < GAP:
+            return " ".join(w["text"] for w in line).strip(" :")
+    above = [w for w in words if 0 <= top - w["bottom"] < GAP / 2 and w["x0"] < x1 and w["x1"] > x0]
+    return " ".join(w["text"] for w in sorted(above, key=lambda w: w["x0"])).strip(" :") or None
+
+
+def tag_form_fields(path):
+    """Give each visible field that has no Form tag one, in reading order, and a description (TU) from its clear label
+    when it has none. Returns (how many fields changed, notes for the log)."""
+    pieces = _marked_content(path)
+    tagged, named, unnamed = 0, 0, []
+    plumber = pdfplumber.open(path)                             # for the printed labels; closed before saving
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        root = pdf.Root.get("/StructTreeRoot")
+        if root is None or "/ParentTree" not in root:
+            plumber.close()
+            return 0, []
+        tree = pikepdf.NumberTree(root.ParentTree)
+        kids = root.get("/K")
+        document = kids[0] if isinstance(kids, pikepdf.Array) and len(kids) else kids
+        known = {k for k, _ in tree.items()}
+        key = int(root.get("/ParentTreeNextKey", max(known | {-1}) + 1))
+        for number, page in enumerate(pdf.pages):
+            for annot in page.obj.get("/Annots", []):
+                if annot.get("/Subtype") != "/Widget" or int(annot.get("/F", 0)) & 2:
+                    continue                                    # not a field, or hidden
+                field = annot if "/T" in annot else annot.get("/Parent", annot)
+                tag = tree[int(annot.StructParent)] if int(annot.get("/StructParent", -1)) in known else None
+                described = str(field.get("/TU", "")).strip() or (tag is not None and str(tag.get("/Alt", "")).strip())
+                pushbutton = int(field.get("/Ff", 0)) & 65536            # its label is drawn on the button itself
+                if not described and pushbutton:
+                    word = _animate_word(str(field.get("/T", "")))
+                    if word:
+                        field["/TU"] = pikepdf.String(word)
+                        named += 1
+                    else:
+                        unnamed.append(number + 1)
+                elif not described:                             # never replaces a description the field already has
+                    label = _label(plumber.pages[number], [float(v) for v in annot.Rect])
+                    if label:
+                        field["/TU"] = pikepdf.String(label)
+                        named += 1
+                    else:
+                        unnamed.append(number + 1)
+                if tag is not None:
+                    continue                                    # already tagged
+                spot = _place(tree, page, annot, pieces.get(number, []))
+                if spot is None or str(spot[0].get("/S")) in ("/Link", "/Form"):
+                    if not isinstance(document.get("/K"), pikepdf.Array):
+                        document["/K"] = pikepdf.Array([document.K] if "/K" in document else [])
+                    spot = (document, len(document.K))
+                parent, index = spot
+                form = pdf.make_indirect(pikepdf.Dictionary(
+                    Type=pikepdf.Name.StructElem, S=pikepdf.Name.Form, P=parent, Pg=page.obj,
+                    K=pikepdf.Dictionary(Type=pikepdf.Name.OBJR, Obj=annot, Pg=page.obj)))
+                parent.K.insert(index, form)
+                annot["/StructParent"] = key
+                tree[key] = form
+                key += 1
+                tagged += 1
+        plumber.close()
+        if tagged or named:
+            root["/ParentTreeNextKey"] = key
+            pdf.save(path)
+    notes = []
+    if unnamed and (tagged or named):                          # said once, in the round that changed something
+        pages = ", ".join(str(p) for p in sorted(set(unnamed)))
+        notes.append(f"{len(unnamed)} form field(s) have no description and no clear label next to them (pages {pages}); "
+                     "a person needs to say what each is for.")
+    return tagged + named, notes
