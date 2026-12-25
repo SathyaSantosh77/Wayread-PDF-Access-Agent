@@ -90,9 +90,10 @@ def _union(rects):
 
 
 def read_figures(path):
-    """Every Figure in the file: [{"objgen", "page", "rect", "alt"}]. "page" and "rect" are None when the Figure
-    has no picture (for example a drawing made of lines) or its pictures sit on more than one page: then there is
-    no single rectangle to compare, and the Figure is never matched."""
+    """Every Figure in the file: [{"objgen", "page", "rect", "alt", "marked"}]. "page" and "rect" are None when the
+    Figure has no picture (for example a drawing made of lines) or its pictures sit on more than one page: then there
+    is no single rectangle to compare, and the Figure is never matched. "marked" is False when the Figure points to no
+    content at all, so nothing is known about what it holds."""
     boxes = _picture_boxes(path)
     with pikepdf.open(path) as pdf:
         tags = _figure_tags(pdf)
@@ -102,7 +103,7 @@ def read_figures(path):
         page = pages.pop() if len(pages) == 1 else None
         rects = [rect for mark in tag["marks"] if mark[0] == page for rect in boxes.get(mark, [])] if page else []
         figures.append({"objgen": tag["objgen"], "page": page, "rect": _union(rects) if rects else None,
-                        "alt": tag["alt"]})
+                        "alt": tag["alt"], "marked": bool(tag["marks"])})
     return figures
 
 

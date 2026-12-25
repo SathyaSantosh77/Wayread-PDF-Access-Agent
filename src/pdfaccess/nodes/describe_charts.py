@@ -19,6 +19,7 @@ from ..matching import match_pictures
 from ..pdf_images import crop_image
 from ..table_grid import read_table
 from ..table_layer import add_table_layer
+from .carry_over import read_figures
 from .placeholders import placeholder_figures, set_figure_description
 from .validate import validate
 
@@ -97,6 +98,10 @@ def describe_charts(state):
         return {}                                   # nothing to do: do not even contact the model
 
     figures = placeholder_figures(path)
+    known = {figure["objgen"]: figure for figure in read_figures(path)}
+    for figure in figures:
+        if known.get(figure["objgen"], {}).get("marked"):            # where its pictures are; None for a drawing
+            figure["rect"] = known[figure["objgen"]]["rect"]
     pairs, skipped_pages = match_pictures(images, figures)
 
     options = {}
@@ -210,6 +215,12 @@ def describe_charts(state):
         issues.append(_issue("agent:chart-model-unavailable",
                              f"Chart descriptions were not written. {unavailable}", len(pairs)))
         notes.append("Chart descriptions were skipped because the vision model could not be used.")
+    for page in skipped_pages:                                       # why each page was skipped, for the developer
+        here = [figure for figure in figures if figure["page"] == page]
+        pictures = _n(sum(1 for pic in images if pic["page"] == page), "picture", "pictures")
+        empty = sum(1 for figure in here if "rect" in figure and figure["rect"] is None)
+        notes.append(f"Matching skipped page {page}: {pictures}, {_n(len(here), 'Figure tag', 'Figure tags')} "
+                     f"({empty} with no picture inside).")
     if skipped_pages:
         issues.append(_issue("agent:chart-pages-skipped",
                              "Pictures on these pages could not be safely matched to their figure labels, so they keep a "
