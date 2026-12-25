@@ -6,6 +6,7 @@ Uses only the Python standard library (urllib), so it adds no dependency.
 """
 import base64
 import json
+import struct
 import urllib.error
 import urllib.request
 
@@ -16,6 +17,30 @@ from .describe import parse_number
 # within about one point, a bit faster, and about half the download (3.3 GB). Any other Ollama vision model can be
 # chosen with --model.
 DEFAULT_MODEL = "qwen3-vl:4b-instruct"
+
+
+# The room (in tokens) the model has for the picture, the prompt and the answer together. Ollama gives 4096 unless
+# told otherwise, so a big picture is refused. We ask for more only when a picture needs it: more room uses more GPU
+# memory (qwen3-vl:4b: 3.6 GB at 4096, 4.3 GB at 8192, 5.6 GB at 16384) and Ollama reloads the model to change it.
+CONTEXT_SIZES = (4096, 8192, 16384)
+PROMPT_TOKENS = 600                                  # the prompt and the schema, with room to spare
+ANSWER_TOKENS = 2048                                 # room for the description and 2-3 full lists
+
+
+def picture_tokens(image_bytes):
+    """About how many tokens the model makes of a picture: one per 32 x 32 pixels (qwen3-vl).
+    Only PNG is measured (crop_image makes PNG); anything else counts as 0."""
+    if image_bytes[:8] != b"\x89PNG\r\n\x1a\n" or len(image_bytes) < 24:
+        return 0
+    width, height = struct.unpack(">II", image_bytes[16:24])
+    return ((width + 31) // 32) * ((height + 31) // 32)
+
+
+def _context_sizes(image_bytes):
+    """The room to try, smallest first. None = Ollama's own setting, used when the picture fits in 4096."""
+    need = picture_tokens(image_bytes) + PROMPT_TOKENS + ANSWER_TOKENS
+    larger = [size for size in CONTEXT_SIZES[1:] if size >= need]
+    return ([None] if need <= CONTEXT_SIZES[0] else []) + (larger or [CONTEXT_SIZES[-1]])
 
 
 class ModelUnavailable(Exception):
@@ -77,35 +102,43 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
     # 1. image_text = the image bytes as base64 text
     image_text = base64.b64encode(image_bytes).decode()
 
-    # 2. body = the dict Ollama expects (model, stream, format, options, messages)
-    body = {
-        "model": model,
-        "stream": False,
-        "format": SCHEMA,
-        "options": {"temperature": 0, "num_predict": 2048},   # room for the description and 2-3 full lists
-        "messages": [{"role": "user", "content": PROMPT, "images": [image_text]}],
-    }
-
-    # 3. build the request and send it
-    request = urllib.request.Request(
-        host + "/api/chat",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            reply = json.loads(response.read())
-    except urllib.error.HTTPError as error:        # Ollama answered with an error code
-        if error.code == 404:
-            raise ModelUnavailable(
-                f"The model '{model}' is not installed. Install it with: ollama pull {model}"
-            ) from error
-        raise ModelUnavailable(f"Ollama answered with an error (code {error.code}).") from error
-    except TimeoutError as error:                  # Ollama is there, but this answer took longer than the timeout
-        raise ModelTimeout(f"The model did not answer within {timeout} seconds.") from error
-    except (urllib.error.URLError, ConnectionError, OSError) as error:
-        # nobody answered: Ollama is not running
-        raise ModelUnavailable("Could not get an answer from Ollama. Is it running?") from error
+    # 2. body = the dict Ollama expects (model, stream, format, options, messages); 3. send it.
+    # A picture too big for the room is refused before the model sees it: then try again with more room.
+    for size in _context_sizes(image_bytes):
+        options = {"temperature": 0, "num_predict": ANSWER_TOKENS}
+        if size:
+            options["num_ctx"] = size
+        body = {
+            "model": model,
+            "stream": False,
+            "format": SCHEMA,
+            "options": options,
+            "messages": [{"role": "user", "content": PROMPT, "images": [image_text]}],
+        }
+        request = urllib.request.Request(
+            host + "/api/chat",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                reply = json.loads(response.read())
+            break
+        except urllib.error.HTTPError as error:        # Ollama answered with an error code
+            if error.code == 404:
+                raise ModelUnavailable(
+                    f"The model '{model}' is not installed. Install it with: ollama pull {model}"
+                ) from error
+            if error.code == 400 and "context" in error.read().decode(errors="replace"):
+                continue                               # too big for this room: try the next size
+            raise ModelUnavailable(f"Ollama answered with an error (code {error.code}).") from error
+        except TimeoutError as error:                  # Ollama is there, but this answer took longer than the timeout
+            raise ModelTimeout(f"The model did not answer within {timeout} seconds.") from error
+        except (urllib.error.URLError, ConnectionError, OSError) as error:
+            # nobody answered: Ollama is not running
+            raise ModelUnavailable("Could not get an answer from Ollama. Is it running?") from error
+    else:                                              # only this picture fails; the next one is still asked
+        raise BadModelAnswer(f"The picture is too big for the model, even with room for {CONTEXT_SIZES[-1]} tokens.")
 
     # 4. the model's text is inside the reply; turn it into a dict
     try:

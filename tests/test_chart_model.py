@@ -4,7 +4,8 @@ import json
 import pytest
 
 from fake_ollama import FakeOllama
-from pdfaccess.chart_model import MAX_POINTS, SCHEMA, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data
+from pdfaccess.chart_model import (MAX_POINTS, SCHEMA, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data,
+                                   picture_tokens)
 
 IMAGE = b"\x89PNG fake image bytes"
 GOOD = {"type": "bar", "title": "T", "x_label": "X", "y_label": "Y", "categories": ["a", "b"], "values": [1, 2]}
@@ -92,3 +93,40 @@ def test_a_list_that_reaches_the_point_limit_counts_as_cut_off():
             ask_chart_data(IMAGE, host=fake.url)
     assert SCHEMA["properties"]["series"]["items"]["properties"]["points"]["maxItems"] == MAX_POINTS
     assert list(SCHEMA["properties"])[0] == "description"      # words first, before the data
+
+
+def big_png(width, height):
+    """Only the start of a PNG: enough for its size to be read."""
+    return b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + width.to_bytes(4, "big") + height.to_bytes(4, "big")
+
+
+def test_a_picture_that_fits_uses_ollamas_own_room():
+    with FakeOllama(answer=json.dumps(GOOD)) as fake:
+        ask_chart_data(big_png(800, 1200), host=fake.url)
+    assert fake.rooms == [None]
+
+
+def test_a_big_picture_asks_for_more_room_before_it_is_sent():
+    assert picture_tokens(big_png(1686, 2500)) == 53 * 79
+    with FakeOllama(answer=json.dumps(GOOD)) as fake:
+        ask_chart_data(big_png(1686, 2500), host=fake.url)
+    assert fake.rooms == [8192]
+
+
+def test_a_refused_picture_is_tried_again_with_more_room():
+    with FakeOllama(answer=json.dumps(GOOD), needs_room=6000) as fake:
+        assert ask_chart_data(IMAGE, host=fake.url) == GOOD
+    assert fake.rooms == [None, 8192]
+
+
+def test_a_picture_too_big_for_any_room_fails_alone_not_as_model_unavailable():
+    with FakeOllama(answer=json.dumps(GOOD), needs_room=99999) as fake:
+        with pytest.raises(BadModelAnswer):
+            ask_chart_data(IMAGE, host=fake.url)
+    assert fake.rooms == [None, 8192, 16384]
+
+
+def test_another_bad_request_still_means_the_model_cannot_be_used():
+    with FakeOllama(status=400, error="invalid image") as fake:
+        with pytest.raises(ModelUnavailable):
+            ask_chart_data(IMAGE, host=fake.url)
