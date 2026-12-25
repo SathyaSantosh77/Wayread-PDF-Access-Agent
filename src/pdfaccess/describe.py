@@ -445,3 +445,19 @@ def describe(data, page_text=None):
     if kind != "table" and "verified" in data and data["verified"] is not True:
         sentence += " " + ESTIMATE_SENTENCE                    # chart_check.py could not confirm the numbers
     return sentence
+
+
+AI_DESCRIPTION = "AI description, not checked."
+AI_DESCRIPTION_WORDS = 40
+
+
+def ai_description(text):
+    """The model's own words about a chart, for when it gave no data we can check: its sentences without any number
+    (a number we cannot check is never spoken), at most 40 words, after "AI description, not checked.". None when
+    nothing is left."""
+    sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z])", str(text or "").strip())    # "U.S. military" stays one sentence
+    kept = " ".join(s for s in sentences if s and not re.search(r"\d", s)).split()
+    if not kept:
+        return None
+    words = " ".join(kept[:AI_DESCRIPTION_WORDS])
+    return f"{AI_DESCRIPTION} {words if words[-1] in '.!?' else words + '.'}"

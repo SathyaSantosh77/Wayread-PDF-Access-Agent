@@ -13,7 +13,7 @@ import shutil
 
 from ..chart_check import verify_chart
 from ..chart_model import BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data
-from ..describe import _already_on_the_page, describe
+from ..describe import _already_on_the_page, ai_description, describe
 from ..errors_db import ErrorsDB
 from ..matching import match_pictures
 from ..pdf_images import crop_image
@@ -49,6 +49,11 @@ def _n(count, one, many):
 
 def _pages(pages):
     return ", ".join(str(p) for p in sorted(set(pages)))
+
+
+def _no_data(data):
+    """True when the model's answer holds no values at all (no bars, points, slices or rows)."""
+    return not any(data.get(key) for key in ("values", "series", "points", "labels", "rows"))
 
 
 def _issue(issue_id, description, count):
@@ -112,7 +117,7 @@ def describe_charts(state):
 
     described = 0
     texts = {}                                       # page number -> its real text, read only when needed
-    not_read, unsupported = [], []
+    not_read, unsupported, ai_only = [], [], []         # ai_only: no data, so only the model's own words
     table_unclear = []                               # (page, reason): a table we refused to describe
     table_drawings = []                              # pages of tables with a drawing or arrow we do not describe
     checked = {True: [], False: [], None: []}         # verified flag -> pages of described charts
@@ -157,8 +162,12 @@ def describe_charts(state):
                 sentence = describe(data, page_text=page_text)
             except ValueError:
                 kind = str(data.get("type", "")).lower()
-                (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
-                continue
+                empty = kind in SUPPORTED_TYPES and _no_data(data)      # a chart, but the model read no values
+                sentence = ai_description(data.get("description")) if empty else None
+                if sentence is None:                     # no data and no usable words: the placeholder stays
+                    (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
+                    continue
+                ai_only.append(picture["page"])
             shutil.copyfile(path, backup)
             copied = True
             if data.get("geometry"):
@@ -225,6 +234,11 @@ def describe_charts(state):
         issues.append(_issue("agent:chart-pages-skipped",
                              "Pictures on these pages could not be safely matched to their figure labels, so they keep a "
                              f"placeholder: {_pages(skipped_pages)}.", len(skipped_pages)))
+    if ai_only:
+        issues.append(_issue("agent:chart-ai-words-only",
+                             f"The model gave no data for {_n(len(ai_only), 'chart', 'charts')}, so "
+                             f"{'it has' if len(ai_only) == 1 else 'they have'} only its own short description, "
+                             f"not checked against the picture. Pages: {_pages(ai_only)}.", len(ai_only)))
     if not_read:
         issues.append(_issue("agent:chart-not-read",
                              f"The model's answer for {_n(len(not_read), 'picture', 'pictures')} was unusable, so "
