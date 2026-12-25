@@ -9,6 +9,7 @@ from pdfaccess.fixers.small_fixes import (
     add_identity_cid_to_gid_map,
     name_unnamed_layer_configs,
     remove_bad_charsets,
+    show_layers,
 )
 from pdfaccess.nodes.metadata import _wrap_xmp
 
@@ -132,3 +133,30 @@ def test_xmp_description_with_two_about_attributes_is_repaired(tmp_path):
         data = bytes(pdf.Root.Metadata.read_bytes())
     assert b' about=""' not in data.replace(b"rdf:about", b"")
     assert data.count(b'rdf:about=""') == 2                                # the valid attributes stay
+
+
+def _layers(tmp_path, **default):
+    pdf = pikepdf.new()
+    layers = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.OCG, Name=pikepdf.String(name)))
+              for name in ("ViewOnly", "PrintOnly", "Notes")]
+    config = pikepdf.Dictionary(Name=pikepdf.String("Default"), **{k: v(layers) for k, v in default.items()})
+    pdf.Root.OCProperties = pikepdf.Dictionary(OCGs=layers, D=config, Configs=[pikepdf.Dictionary(AS=[])])
+    path = str(tmp_path / "f.pdf")
+    pdf.save(path)
+    return path
+
+
+def test_auto_states_go_and_layers_the_author_switched_off_are_shown(tmp_path):
+    path = _layers(tmp_path, OFF=lambda layers: [layers[2]], AS=lambda layers: [])
+    assert show_layers(path) == (3, ["Hidden layers were turned on, so the page and the screen reader show them: Notes."])
+    with pikepdf.open(path) as pdf:
+        props = pdf.Root.OCProperties
+        assert "/AS" not in props.D and "/AS" not in props.Configs[0] and "/OFF" not in props.D
+        assert props.D.BaseState == "/ON"
+    assert show_layers(path) == (0, [])
+
+
+def test_a_base_state_of_off_hides_every_layer_not_listed_as_on(tmp_path):
+    path = _layers(tmp_path, BaseState=lambda layers: pikepdf.Name.OFF, ON=lambda layers: [layers[0]])
+    assert show_layers(path)[1] == ["Hidden layers were turned on, so the page and the screen reader show them: "
+                                    "PrintOnly, Notes."]
