@@ -6,6 +6,7 @@ then add one line to REGISTRY. validate marks the rule as fixable, and the repai
 from .cidset import remove_bad_cidsets
 from .control_codes import map_control_codes_to_space
 from .embed_fonts import embed_standard_fonts
+from .headings import fix_heading_levels
 from .links import add_link_descriptions, tag_untagged_links
 from .small_fixes import add_identity_cid_to_gid_map, name_unnamed_layer_configs, remove_bad_charsets
 from .unicode_map import add_missing_unicode_maps
@@ -23,4 +24,5 @@ REGISTRY = {
     "7.18.5-2": ("links without a description", add_link_descriptions),
     "7.18.1-2": ("links without a description", add_link_descriptions),
     "7.18.5-1": ("links without a tag", tag_untagged_links),
+    "7.4.2-1": ("heading levels that skip", fix_heading_levels),
 }
