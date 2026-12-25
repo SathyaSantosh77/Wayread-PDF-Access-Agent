@@ -36,9 +36,13 @@ It is built for people who use screen readers such as NVDA. Every message it sho
 | Document language and title missing | Detects and sets them (the reader picks the right voice). A valid language set by the author is kept; it is only replaced when the text clearly reads as another language (at least 200 letters, at least 95% sure) |
 | Scanned pages are only pictures | Reads them with OCR (OCRmyPDF and Tesseract) |
 | Pictures announced as "image 3" | Replaces the fake text with "No description available yet" and lists it in the report. A real description is never replaced by a placeholder |
-| Charts with no description | A local vision model returns the chart type and numbers; Wayread writes the sentence, says units in words (percent, dollars, euros, pounds, yen) and checks the numbers against those printed on the chart. A chart that cannot be described keeps its placeholder and gets an error id (such as CH-101) |
+| Pictures skipped by the screen reader because they have no tag | Gives a real picture (logos included) its own Figure tag with the placeholder, in reading order. Only the marking changes, so the page looks the same. Bullets and icons under 40 pt, pictures repeated on three or more pages, full-page backgrounds and scanned pages are left alone |
+| Charts with no description | A local vision model returns the chart type and numbers; Wayread writes the sentence, says units in words (percent, dollars, euros, pounds, yen) and checks the numbers against those printed on the chart. Each picture is paired with its Figure tag by where it sits on the page, never by order alone; a page where that is not certain is skipped and logged. A chart that cannot be described keeps its placeholder and gets an error id (such as CH-101) |
 | A table that is only a picture | Read by code from its ruling lines and written back as a real, invisible table |
-| Fonts missing or with no text mapping, so text is read as wrong letters | Embeds free look-alike fonts and writes the missing Unicode maps |
+| Links that say only "link", or that a screen reader never finds | Gives each link a description (the words it sits on, else its web address or page) and a Link tag placed where the link is in reading order |
+| Heading levels that jump (H1 then H3) | Renumbers them so no level is skipped, keeping their order |
+| Fonts missing or with no text mapping, so text is read as wrong letters | Embeds free look-alike fonts and writes the missing Unicode maps, including maths (TeX), Symbol, dingbat and OCR text-layer fonts. ZapfDingbats (form check boxes) and Symbol get the URW fonts with the same glyphs and widths. Also finds fonts inside drawing blocks or written straight into a page, and repairs font programs stored under the wrong label (such as the arXiv side stamp) |
+| Letter widths that disagree with the embedded font | Corrects the widths inside the font program, so the page does not move |
 | Dozens of small standard-rule failures | One small repair per rule, each with an automatic undo |
 
 ---
@@ -49,14 +53,14 @@ One LangGraph pipeline:
 
 1. **Inspect:** copies the file, rejects encrypted PDFs, finds scanned pages.
 2. **Coverage:** measures how well the original is already tagged (untagged, badly, partly or fully). A fully tagged file skips steps 3 to 5 and keeps its own tags.
-3. **OCR:** only if scanned pages exist.
+3. **OCR:** only if scanned pages exist. OCR is stopped after 30 minutes, and those pages are listed in the report.
 4. **Tag:** headings, reading order, tables, as a new tag tree.
 5. **Carry over:** only when the original had tags: its real image descriptions, heading levels, title and language are copied onto the new tags.
 6. **Settings:** language, title and the flags PDF/UA needs.
-7. **Placeholders:** clear placeholder text for pictures that have no real description.
+7. **Placeholders:** real pictures with no tag get a Figure tag, and pictures with no real description get clear placeholder text.
 8. **Validate:** veraPDF checks PDF/UA-1.
 9. **Repair loop:** each failing rule that has a fixer is repaired, the result is checked again, and a repair that breaks the file is undone. The loop stops when nothing fixable is left or a round changes nothing.
-10. **Charts and report:** a local model reads each chart's numbers (optional), then the sentence is written and the numbers are checked against those printed on the chart. A chart that fails at any step keeps its placeholder and is listed in the report with an error id (such as CH-101), and the other charts still go on. Finally, the report lists what was fixed and what needs a person.
+10. **Charts and report:** a local model reads each chart's numbers (optional), then the sentence is written and the numbers are checked against those printed on the chart. A chart that fails at any step keeps its placeholder and is listed in the report with an error id (such as CH-101), and the other charts still go on. A picture the model is too slow on also keeps its placeholder; after two in a row, the rest are skipped. Finally, the report lists what was fixed and what needs a person.
 
 Steps 6 to 8 run as one node (`solve`); steps 2 and 5 decide the path with two conditional edges (`route_after_coverage`, `route_after_tag`).
 
@@ -80,7 +84,7 @@ Wayread keeps a small SQLite database of the ways chart descriptions fail, so th
 
 **How a failure becomes an id:**
 
-1. A chart goes through six steps. If one of them raises an unexpected error, the chart keeps its placeholder and the other charts go on.
+1. A chart goes through six steps. If one of them raises an unexpected error, or the model takes too long, the chart keeps its placeholder and the other charts go on.
 2. Wayread looks up that step and the error's type (for example `OSError`) in the database.
 3. If this failure was seen before, its count goes up by one and its last-seen time is updated. If not, it gets the next free id in its step's group.
 4. The id is added to the report line, for example "page 2 (while cutting the picture out of the page, CH-101)".
@@ -196,9 +200,12 @@ src/pdfaccess/
                          #   placeholders, solve, validate, apply_fixers, describe_charts, report
   fixers/                # one repair per veraPDF rule
     registry.py          #   rule id -> fixer (adding a fixer is one line)
-    cidset.py, unicode_map.py, embed_fonts.py, small_fixes.py, control_codes.py, tex_names.py
+    cidset.py, unicode_map.py, embed_fonts.py, small_fixes.py, control_codes.py, tex_names.py,
+    links.py, headings.py, glyph_widths.py
+    untagged_pictures.py #   Figure tags for real pictures that have none (run by the placeholders step)
   fonts/                 # Liberation and DejaVu fonts used for embedding; urw/ holds the URW fonts for ZapfDingbats and Symbol
   describe.py            # sentences for charts and tables, written by code
+  matching.py            # pairs each picture with its Figure tag by place on the page
   chart_model.py         # the only code that talks to the local model (DEFAULT_MODEL, the JSON schema)
   chart_check.py         # checks the model's numbers against numbers printed on the chart
   table_grid.py, table_layer.py   # tables read from pictures, written back as real tables
