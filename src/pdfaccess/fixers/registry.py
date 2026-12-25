@@ -3,6 +3,7 @@
 To add a fixer: write a function that takes the path of a PDF, repairs it, and returns how many things it changed,
 then add one line to REGISTRY. validate marks the rule as fixable, and the repair step runs the fixer.
 """
+from .artifact_marks import lift_tagged_out_of_artifacts
 from .cidset import remove_bad_cidsets
 from .control_codes import map_control_codes_to_space
 from .embed_fonts import embed_standard_fonts
@@ -34,6 +35,7 @@ REGISTRY = {
     "7.21.5-1": ("glyph widths that disagree with the font", fix_glyph_widths),
     "7.2-15": ("overlapping table cells", fix_overlapping_cells),
     "7.20-2": ("drawing blocks with tags drawn more than once", copy_repeated_forms),
+    "7.1-2": ("tagged content inside an Artifact", lift_tagged_out_of_artifacts),
     "7.2-41": ("table rows of different widths", fix_table_rows),
     "7.2-42": ("table rows of different widths", fix_table_rows),
     "7.2-43": ("table rows of different widths", fix_table_rows),
