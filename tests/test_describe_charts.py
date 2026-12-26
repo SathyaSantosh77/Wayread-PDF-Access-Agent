@@ -607,7 +607,7 @@ def test_a_described_chart_starts_with_the_models_overview_then_our_sentence(tmp
                           + describe(dict(BAR, verified=None))]
 
 
-def test_figures_still_to_do_follow_their_new_ids_after_a_table_is_saved(tmp_path, monkeypatch):
+def test_figures_still_to_do_follow_their_new_ids_after_a_save(tmp_path, monkeypatch):
     path = make_pdf(tmp_path / "a.pdf", [1, 1, 1], [1, 2, 3])
     figures = node.placeholder_figures(path)
     pairs = [({"page": f["page"]}, f) for f in figures]
@@ -622,7 +622,7 @@ def test_figures_still_to_do_follow_their_new_ids_after_a_table_is_saved(tmp_pat
         return True, None
     monkeypatch.setattr(node, "add_table_layer", add_table)
     stale = [f["objgen"] for f in figures[1:]]
-    node._add_table(path, figures[0], pairs, pairs[0][0], {})
+    node._keep_ids(path, figures[0], pairs, node.add_table_layer, pairs[0][0], {})
     now = [f["objgen"] for f in node.placeholder_figures(path)]
     assert [f["objgen"] for f in figures[1:]] == now != stale        # pages 2 and 3 point at their own Figures again
 
@@ -646,3 +646,22 @@ def test_no_unload_when_the_model_was_never_asked(tmp_path, unloads):
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     node.describe_charts(state_for(path, describe=False))
     assert unloads == []
+
+
+def test_a_chart_gets_one_short_line_on_the_picture_and_its_description_as_a_paragraph(tmp_path, monkeypatch):
+    written = []
+    monkeypatch.setattr(node, "add_description_layer",
+                        lambda path, objgen, picture, text, alt: written.append((text, alt)) or (True, None))
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    monkeypatch.setattr(node, "ask_chart_data", lambda image, **options: BAR)
+    result = node.describe_charts(state_for(path))
+    text, alt = written[0]
+    assert text.startswith(describe(BAR)) and alt == "Bar chart: T. Details follow."    # the whole sentence, then the check note
+    assert any("read as a paragraph right after the picture" in note for note in result["notes"])
+
+
+def test_the_short_line_names_the_kind_and_the_title_or_axis():
+    assert node._short_alt({"type": "line", "title": "Students."}) == "Line chart: Students. Details follow."
+    assert node._short_alt({"type": "donut", "y_label": "Share"}) == "Pie chart: Share. Details follow."
+    assert node._short_alt({"type": "bar", "x_label": "Mortgage to GDP rate"}) == "Bar chart: Mortgage to GDP rate. Details follow."
+    assert node._short_alt({"type": "radar"}) == "Chart. Details follow."
