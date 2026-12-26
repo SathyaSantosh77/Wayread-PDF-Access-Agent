@@ -3,7 +3,7 @@ rem Builds dist\PDFAccess\PDFAccess.exe. Run this from the project folder, with 
 rem     packaging\build_exe.bat
 rem It must be run on Windows: PyInstaller makes a program for the system it runs on.
 setlocal
-pip install --upgrade pyinstaller wxPython
+pip install --upgrade pyinstaller wxPython ocrmypdf
 pip install -e .
 pyinstaller --noconfirm --clean --windowed --name PDFAccess ^
   --paths src ^
@@ -15,6 +15,8 @@ pyinstaller --noconfirm --clean --windowed --name PDFAccess ^
   --collect-all pdfplumber ^
   --collect-all pdfminer ^
   --collect-all wx ^
+  --collect-all ocrmypdf ^
+  --collect-data rfc3987_syntax ^
   --hidden-import wx.html2 ^
   --add-data "src\pdfaccess\assets;pdfaccess\assets" ^
   --add-data "src\pdfaccess\fonts;pdfaccess\fonts" ^

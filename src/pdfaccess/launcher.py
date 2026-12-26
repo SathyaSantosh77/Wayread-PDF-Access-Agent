@@ -120,7 +120,8 @@ def setup_report(model=DEFAULT_MODEL, host="http://localhost:11434"):
     vera = os.environ.get("VERAPDF_CLASSPATH") or shutil.which("verapdf")
     items.append((bool(vera), "veraPDF, the checker, is installed." if vera
                   else "veraPDF is missing, so files can be repaired but not checked. See the README."))
-    ocr = shutil.which("ocrmypdf")
+    from .nodes.ocr import _command as ocr_command          # the packaged program carries its own OCRmyPDF
+    ocr = ocr_command()
     items.append((bool(ocr), "OCRmyPDF is installed, so scanned pages can be read." if ocr
                   else "OCRmyPDF is not installed. Scanned pages will be reported but not read. This is optional."))
     from .table_grid import find_tesseract
