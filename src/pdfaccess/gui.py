@@ -208,7 +208,8 @@ class MainFrame(wx.Frame):
         # the options, in one labelled group
         options = wx.StaticBoxSizer(wx.VERTICAL, panel, "Options")
         box = options.GetStaticBox()
-        ready = launcher.model_ready()          # is Ollama running with the model? Then describe charts by default
+        # is Ollama running with the chosen model? Then describe charts by default
+        ready = launcher.model_ready(self.settings["model"])
         self.describe = wx.CheckBox(box, label=DESCRIBE_ON if ready else DESCRIBE_OFF)
         self.describe.SetValue(ready)
         self.save_label = wx.StaticText(box, label="&Save the repaired copy in")
@@ -313,7 +314,8 @@ class MainFrame(wx.Frame):
         self.panel.Refresh()
 
     def remember(self):
-        settings.save({"font_size": self.font_size, "theme": self.theme, "save_dir": self.save_dir})
+        settings.save({"font_size": self.font_size, "theme": self.theme, "save_dir": self.save_dir,
+                       "model": self.settings["model"]})
 
     def change_size(self, step):
         """step +2 or -2 changes the size, None goes back to the normal size."""
@@ -409,7 +411,8 @@ class MainFrame(wx.Frame):
     def work(self, path, describe, save_dir):  # runs on the second thread: never touch a control here
         output, kind, head = None, "error", HEAD_ERROR
         try:
-            state = run(path, out_dir=save_dir, describe=describe, progress=self.report_progress)
+            state = run(path, out_dir=save_dir, describe=describe, model=self.settings["model"],
+                        progress=self.report_progress)
             lines, code = summarize(state)
             text = "\n".join(lines)
             output = state.get("output_pdf")

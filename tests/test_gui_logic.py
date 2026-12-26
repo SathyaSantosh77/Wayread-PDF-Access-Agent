@@ -107,7 +107,7 @@ GOOD = {"output_pdf": "x (accessible).pdf", "output_report": "x (accessibility r
 
 
 def test_a_finished_run_puts_the_sentences_in_the_result_box(gui, monkeypatch):
-    monkeypatch.setattr(gui, "run", lambda path, out_dir=None, describe=False, progress=None: GOOD)
+    monkeypatch.setattr(gui, "run", lambda path, out_dir=None, describe=False, model=None, progress=None: GOOD)
     frame = gui.MainFrame()
     frame.work("x.pdf", False, None)
     finish_the_pending_call(gui)
@@ -118,7 +118,7 @@ def test_a_finished_run_puts_the_sentences_in_the_result_box(gui, monkeypatch):
 
 def test_a_run_that_leaves_things_for_a_person_says_so_in_words(gui, monkeypatch):
     partly = dict(GOOD, validated=False, agent_issues=[{"id": "agent:x"}])
-    monkeypatch.setattr(gui, "run", lambda path, out_dir=None, describe=False, progress=None: partly)
+    monkeypatch.setattr(gui, "run", lambda path, out_dir=None, describe=False, model=None, progress=None: partly)
     frame = gui.MainFrame()
     frame.work("x.pdf", False, None)
     finish_the_pending_call(gui)
@@ -126,7 +126,7 @@ def test_a_run_that_leaves_things_for_a_person_says_so_in_words(gui, monkeypatch
 
 
 def test_an_error_becomes_a_plain_sentence(gui, monkeypatch):
-    def boom(path, out_dir=None, describe=False, progress=None):
+    def boom(path, out_dir=None, describe=False, model=None, progress=None):
         raise RuntimeError("Java is too old.")
     monkeypatch.setattr(gui, "run", boom)
     frame = gui.MainFrame()
@@ -140,7 +140,7 @@ def test_start_disables_the_buttons_and_uses_a_second_thread(gui, monkeypatch):
     seen = {}
     done = threading.Event()
 
-    def fake_run(path, out_dir=None, describe=False, progress=None):
+    def fake_run(path, out_dir=None, describe=False, model=None, progress=None):
         seen["thread"] = threading.current_thread()
         done.set()
         return GOOD
@@ -164,8 +164,8 @@ def test_progress_moves_the_bar_and_names_the_step(gui, monkeypatch):
 def test_the_chosen_folder_is_used_and_the_reading_buttons_wake_up(gui, monkeypatch):
     seen = {}
 
-    def fake_run(path, out_dir=None, describe=False, progress=None):
-        seen["out_dir"] = out_dir
+    def fake_run(path, out_dir=None, describe=False, model=None, progress=None):
+        seen["out_dir"], seen["model"] = out_dir, model
         return dict(GOOD, output_pdf="E:/out/x (accessible).pdf")
     monkeypatch.setattr(gui, "run", fake_run)
     frame = gui.MainFrame()
@@ -173,6 +173,7 @@ def test_the_chosen_folder_is_used_and_the_reading_buttons_wake_up(gui, monkeypa
     frame.save_dir = "E:/out"
     frame.work("x.pdf", False, frame.save_dir)
     finish_the_pending_call(gui)
+    assert seen["model"] == gui.settings.DEFAULTS["model"]                 # the chart model from the settings
     assert seen["out_dir"] == "E:/out" and frame.output_pdf == "E:/out/x (accessible).pdf"
     assert frame.read_here.enabled and frame.show_folder.enabled
     assert "Press Tab" in frame.result.value
@@ -250,7 +251,7 @@ def test_a_theme_sets_colours_on_labels_but_leaves_buttons_native(gui):
 
 
 def test_the_saved_theme_and_folder_are_used_at_start(gui, monkeypatch):
-    monkeypatch.setattr(gui.settings, "load", lambda path=None: {"font_size": 20, "theme": "dark", "save_dir": "E:/out"})
+    monkeypatch.setattr(gui.settings, "load", lambda path=None: {"font_size": 20, "theme": "dark", "save_dir": "E:/out", "model": "m"})
     frame = gui.MainFrame()
     assert (frame.font_size, frame.theme, frame.save_dir) == (20, "dark", "E:/out")
     assert frame.folder.value == "E:/out"
@@ -261,6 +262,7 @@ def test_changing_the_folder_is_remembered(gui):
     frame.save_dir = "E:/out"
     frame.remember()
     assert gui._saved[-1]["save_dir"] == "E:/out"
+    assert gui._saved[-1]["model"] == gui.settings.DEFAULTS["model"]      # saving never loses the chart model
 
 
 # ----- drag and drop -----
