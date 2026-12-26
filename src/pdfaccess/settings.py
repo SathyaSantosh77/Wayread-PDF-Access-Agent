@@ -1,4 +1,4 @@
-"""The user's choices that the window remembers: text size, colour theme and save folder.
+"""The user's choices that the window remembers: text size, colour theme, save folder and chart model.
 
 Kept in a small JSON file in the user's own app-data folder. A missing or broken file is never an error:
 we just use the defaults.
@@ -6,7 +6,10 @@ we just use the defaults.
 import json
 import os
 
-DEFAULTS = {"font_size": 12, "theme": "windows", "save_dir": None}
+from .chart_model import DEFAULT_MODEL
+
+# "model" is the Ollama model that describes charts. The installer writes the one that fits the PC.
+DEFAULTS = {"font_size": 12, "theme": "windows", "save_dir": None, "model": DEFAULT_MODEL}
 MIN_SIZE, MAX_SIZE = 9, 32
 
 # "windows" has no colours here on purpose: the window then uses the system colours, so Windows
@@ -48,6 +51,8 @@ def load(path=None):
         values["theme"] = DEFAULTS["theme"]
     if not (isinstance(values["save_dir"], str) and os.path.isdir(values["save_dir"])):
         values["save_dir"] = None                  # the folder may have been removed
+    if not (isinstance(values["model"], str) and values["model"].strip()):
+        values["model"] = DEFAULT_MODEL
     return values
 
 
