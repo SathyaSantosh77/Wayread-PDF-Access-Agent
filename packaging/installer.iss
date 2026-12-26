@@ -8,7 +8,7 @@
 ; We download instead of packing them in, so their licences put no source-code duty on us.
 ; Installs for the current user only, so there is no administrator prompt.
 
-#define AppVersion "0.2.0"
+#define AppVersion "0.3.0"
 #define ChartModel "qwen3-vl:4b-instruct"
 #define TesseractUrl "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe"
 #define OllamaUrl "https://ollama.com/download/OllamaSetup.exe"

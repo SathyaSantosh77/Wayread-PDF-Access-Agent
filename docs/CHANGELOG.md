@@ -1,3 +1,11 @@
+## Version 0.3.0 (2026-12-26)
+- One installer, Wayread-Setup-0.3.0.exe, sets up everything: the program with its own Java and veraPDF, and Tesseract, Ollama and the chart model, downloaded from their own sites during setup. No administrator rights needed. Setup says so when the PC has little memory for the chart model.
+- Scanned pages are read inside the program (OCRmyPDF is built in), so OCR no longer needs a separate install.
+- Tagging works again: opendataloader-pdf 2.6.0 removed the tagged PDF output, so Wayread stays on 2.5, and the program always uses its own copy.
+- The chart model name is kept in the settings, ready for choosing a model that fits the PC.
+- The licence notices list every part the program and the installer ship with.
+
+
 ## Version 0.2.0 (2026-12-26)
 - Charts: each chart picture has one short line ("Bar chart: Sales growth. Details follow."), and the full description follows it as a paragraph, so a screen reader says "graphic" once instead of before every line. Bar charts with more than 8 values get a short description: the groups and series by name, then the highest and lowest. Descriptions start with the model's overview, say the unit named in the axis title, say pie percentages as printed, and say "around" for values a little off the printed numbers.
 - Charts are read from the picture's own stored pixels instead of a re-drawn copy (513 to 580 of 690 values right on 50 ChartQA charts).
