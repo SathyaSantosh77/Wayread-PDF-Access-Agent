@@ -19,6 +19,11 @@ Parts inside other parts:
 
 The parts, one per block:
 
+altgraph 0.17.5
+  Licence: MIT License
+  Source: https://github.com/ronaldoussoren/altgraph
+  Licence text: licenses\altgraph-0.17.5
+
 annotated-types 0.8.0
   Licence: MIT
   Source: https://github.com/annotated-types/annotated-types
@@ -28,6 +33,11 @@ anyio 4.16.0
   Licence: MIT
   Source: https://github.com/agronholm/anyio
   Licence text: licenses\anyio-4.16.0
+
+attrs 26.1.0
+  Licence: MIT
+  Source: https://github.com/python-attrs/attrs
+  Licence text: licenses\attrs-26.1.0
 
 certifi 2026.11.20
   Licence: MPL-2.0
@@ -44,11 +54,6 @@ charset-normalizer 3.5.3
   Source: https://github.com/jawah/charset_normalizer
   Licence text: licenses\charset-normalizer-3.5.3
 
-colorama 0.4.6
-  Licence: BSD-3-Clause
-  Source: https://github.com/tartley/colorama
-  Licence text: licenses\colorama-0.4.6
-
 cryptography 51.0.1
   Licence: Apache-2.0 OR BSD-3-Clause
   Source: https://github.com/pyca/cryptography
@@ -63,6 +68,11 @@ fonttools 4.69.1
   Licence: MIT
   Source: https://github.com/fonttools/fonttools
   Licence text: licenses\fonttools-4.69.1
+
+fpdf2 2.9.0
+  Licence: LGPL-3.0-only
+  Source: https://py-pdf.github.io/fpdf2/
+  Licence text: licenses\fpdf2-2.9.0
 
 h11 0.16.0
   Licence: MIT
@@ -94,10 +104,10 @@ idna 3.22
   Source: https://github.com/kjd/idna
   Licence text: licenses\idna-3.22
 
-iniconfig 2.3.1
-  Licence: MIT
-  Source: https://github.com/pytest-dev/iniconfig
-  Licence text: licenses\iniconfig-2.3.1
+img2pdf 0.6.3
+  Licence: GNU Lesser General Public License v3 (LGPLv3)
+  Source: https://gitlab.mister-muffin.de/josch/img2pdf
+  Licence text: licenses\img2pdf-0.6.3
 
 jsonpatch 1.49
   Licence: BSD-3-Clause
@@ -108,6 +118,16 @@ jsonpointer 3.13
   Licence: BSD-3-Clause
   Source: https://github.com/stefankoegl/python-json-pointer
   Licence text: licenses\jsonpointer-3.13
+
+jsonschema 4.26.0
+  Licence: MIT
+  Source: https://github.com/python-jsonschema/jsonschema
+  Licence text: licenses\jsonschema-4.26.0
+
+jsonschema-specifications 2025.9.1
+  Licence: MIT
+  Source: https://github.com/python-jsonschema/jsonschema-specifications
+  Licence text: licenses\jsonschema-specifications-2025.9.1
 
 langchain-core 1.9.6
   Licence: MIT
@@ -154,6 +174,16 @@ lxml 6.2.1
   Source: https://github.com/lxml/lxml
   Licence text: licenses\lxml-6.2.1
 
+markdown-it-py 4.4.0
+  Licence: MIT License
+  Source: https://github.com/executablebooks/markdown-it-py
+  Licence text: licenses\markdown-it-py-4.4.0
+
+mdurl 0.1.2
+  Licence: MIT License
+  Source: https://github.com/executablebooks/mdurl
+  Licence text: licenses\mdurl-0.1.2
+
 meteorjson 3.13.0
   Licence: MPL-2.0 AND (Apache-2.0 OR MIT)
   Source: https://github.com/trailofbits/meteorjson
@@ -164,10 +194,15 @@ numpy 2.5.5
   Source: https://github.com/numpy/numpy
   Licence text: licenses\numpy-2.5.5
 
-opendataloader-pdf 2.7.0
+ocrmypdf 17.16.0
+  Licence: MPL-2.0
+  Source: https://github.com/ocrmypdf/OCRmyPDF
+  Licence text: licenses\ocrmypdf-17.16.0
+
+opendataloader-pdf 2.5.25
   Licence: Apache-2.0
   Source: https://github.com/opendataloader-project/opendataloader-pdf
-  Licence text: licenses\opendataloader-pdf-2.7.0
+  Licence text: licenses\opendataloader-pdf-2.5.25
 
 ormsgpack 1.13.1
   Licence: Apache-2.0 OR MIT
@@ -189,6 +224,11 @@ pdfplumber 0.11.11
   Source: https://github.com/jsvine/pdfplumber
   Licence text: licenses\pdfplumber-0.11.11
 
+pefile 2024.8.26
+  Licence: MIT
+  Source: https://github.com/erocarrera/pefile
+  Licence text: licenses\pefile-2024.8.26
+
 pikepdf 10.19.0
   Licence: MPL-2.0
   Source: https://github.com/pikepdf/pikepdf
@@ -199,15 +239,20 @@ pillow 13.0.0
   Source: https://github.com/python-pillow/Pillow
   Licence text: licenses\pillow-13.0.0
 
-pip 26.3.1
+pip 25.2
   Licence: MIT
   Source: https://github.com/pypa/pip
-  Licence text: licenses\pip-26.3.1
+  Licence text: licenses\pip-25.2
 
 pluggy 1.7.0
   Licence: MIT
   Source: https://github.com/pytest-dev/pluggy
   Licence text: licenses\pluggy-1.7.0
+
+pycparser 3.12
+  Licence: BSD-3-Clause
+  Source: https://github.com/eliben/pycparser
+  Licence text: licenses\pycparser-3.12
 
 pydantic 2.14.4
   Licence: MIT
@@ -234,20 +279,25 @@ pypdf 7.4.2
   Source: https://github.com/py-pdf/pypdf
   Licence text: licenses\pypdf-7.4.2
 
-pypdfium2 5.16.0
+pypdfium2 5.16.1
   Licence: BSD-3-Clause AND Apache-2.0 (PDFium and its parts: see folder)
   Source: https://github.com/pypdfium2-team/pypdfium2
-  Licence text: licenses\pypdfium2-5.16.0
+  Licence text: licenses\pypdfium2-5.16.1
 
-pytest 9.2.0
-  Licence: MIT
-  Source: https://github.com/pytest-dev/pytest
-  Licence text: licenses\pytest-9.2.0
+pywin32-ctypes 0.2.3
+  Licence: BSD-3-Clause
+  Source: https://github.com/enthought/pywin32-ctypes
+  Licence text: licenses\pywin32-ctypes-0.2.3
 
 PyYAML 6.0.5
   Licence: MIT
   Source: https://github.com/yaml/pyyaml
   Licence text: licenses\PyYAML-6.0.5
+
+referencing 0.37.0
+  Licence: MIT
+  Source: https://github.com/python-jsonschema/referencing
+  Licence text: licenses\referencing-0.37.0
 
 requests 2.34.2
   Licence: Apache-2.0
@@ -258,6 +308,16 @@ requests-toolbelt 1.0.0
   Licence: Apache-2.0
   Source: https://github.com/requests/toolbelt
   Licence text: licenses\requests-toolbelt-1.0.0
+
+rich 15.0.0
+  Licence: MIT License
+  Source: https://github.com/Textualize/rich
+  Licence text: licenses\rich-15.0.0
+
+rpds-py 2026.12.2
+  Licence: MIT
+  Source: https://github.com/crate-py/rpds
+  Licence text: licenses\rpds-py-2026.12.2
 
 setuptools 84.2.1
   Licence: MIT
@@ -294,6 +354,11 @@ typing-inspection 0.4.5
   Source: https://github.com/pydantic/typing-inspection
   Licence text: licenses\typing-inspection-0.4.5
 
+uharfbuzz 0.57.0
+  Licence: Apache License 2.0
+  Source: https://github.com/trufont/uharfbuzz
+  Licence text: licenses\uharfbuzz-0.57.0
+
 urllib3 2.8.1
   Licence: MIT
   Source: https://github.com/urllib3/urllib3
@@ -324,25 +389,25 @@ zstandard 0.26.0
   Source: https://github.com/indygreg/python-zstandard
   Licence text: licenses\zstandard-0.26.0
 
-Python (runtime) 3.13.17
+Python (runtime) 3.13.7
   Licence: PSF-2.0, with parts under other licences (OpenSSL, libffi, zlib, bzip2, xz, expat ...)
   Source: https://github.com/python/cpython
-  Licence text: licenses\python-3.13.17
+  Licence text: licenses\python-3.13.7
 
-OpenSSL (libssl-3.dll, libcrypto-3.dll) 3.5.9
+OpenSSL (libssl-3.dll, libcrypto-3.dll) 3.0.16
   Licence: Apache-2.0 (text in the Python folder)
   Source: https://github.com/openssl/openssl
-  Licence text: licenses\python-3.13.17
+  Licence text: licenses\python-3.13.7
 
 SQLite (sqlite3.dll) 3.50.4
   Licence: Public domain
   Source: https://sqlite.org
-  Licence text: licenses\python-3.13.17
+  Licence text: licenses\python-3.13.7
 
 libffi (libffi-8.dll) (version not known)
   Licence: MIT (text in the Python folder)
   Source: https://github.com/libffi/libffi
-  Licence text: licenses\python-3.13.17
+  Licence text: licenses\python-3.13.7
 
 cairo (wx/libcairo-2.dll) (version not known)
   Licence: LGPL-2.1 or MPL-1.1
