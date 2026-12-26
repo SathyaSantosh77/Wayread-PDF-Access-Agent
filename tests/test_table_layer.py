@@ -156,3 +156,27 @@ def test_the_picture_can_keep_its_own_description(tmp_path):
     done, _ = table_layer.add_table_layer(path, figure, PICTURE, DATA, alt="Bar chart. All values are in the table that follows.")
     assert done
     assert any("Alt: Bar chart. All values are in the table that follows." in line for line in tree_lines(path))
+
+
+def test_a_description_becomes_one_short_alt_and_a_paragraph_right_after_the_figure(tmp_path):
+    path, figure = make_pdf(tmp_path / "a.pdf")
+    text = "AI description. Bars rising. " + "Details about every bar (with brackets). " * 12
+    done, why = table_layer.add_description_layer(path, figure, PICTURE, text, "Bar chart: Sales. Details follow.")
+    assert (done, why) == (True, None)
+    with pikepdf.open(path) as pdf:
+        document = pdf.Root.StructTreeRoot.K[0]
+        assert [str(kid.S) for kid in document.K] == ["/Figure", "/P"]
+        assert str(document.K[0].Alt) == "Bar chart: Sales. Details follow."
+        assert pdf.Root.StructTreeRoot.ParentTree.Nums[1][1].objgen == document.K[1].objgen    # MCID 1 is the paragraph
+    with pdfplumber.open(path) as pdf:
+        page = pdf.pages[0]
+        words = " ".join(page.extract_text().split())
+        assert words == " ".join(text.split())                           # every word, in order, on the page
+        assert all(char["bottom"] < page.height - 36 for char in page.chars)     # no line falls off the page
+
+
+def test_a_description_the_font_cannot_hold_changes_nothing(tmp_path):
+    path, figure = make_pdf(tmp_path / "a.pdf")
+    before = open(path, "rb").read()
+    assert table_layer.add_description_layer(path, figure, PICTURE, "Growth \u2192 up", "x")[0] is False
+    assert open(path, "rb").read() == before

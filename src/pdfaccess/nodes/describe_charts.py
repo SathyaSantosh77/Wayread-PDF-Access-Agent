@@ -13,12 +13,12 @@ import shutil
 
 from ..chart_check import verify_chart
 from ..chart_model import UNLOAD_EVERY, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data, unload_model
-from ..describe import _already_on_the_page, ai_description, describe, short_with_table
+from ..describe import _already_on_the_page, ai_description, describe, short_description
 from ..errors_db import ErrorsDB
 from ..matching import match_pictures
 from ..pdf_images import crop_image
 from ..table_grid import read_table
-from ..table_layer import add_table_layer
+from ..table_layer import add_description_layer, add_table_layer
 from .carry_over import read_figures
 from .placeholders import placeholder_figures, set_figure_description
 from .validate import validate
@@ -97,11 +97,22 @@ def _page_text(path, page, cache):
     return cache[page]
 
 
-def _add_table(path, figure, pairs, picture, data, **options):
-    """add_table_layer, then point the Figures still to do at their new ids: saving the new table objects can
+KINDS = {"bar": "Bar chart", "line": "Line chart", "pie": "Pie chart", "donut": "Pie chart", "scatter": "Scatter chart",
+         "table": "Table"}
+
+
+def _short_alt(data):
+    """One line for the Figure itself: a screen reader says "graphic" before every line of a long alt."""
+    kind = KINDS.get(str(data.get("type", "")).lower(), "Chart")
+    name = str(data.get("title") or data.get("y_label") or data.get("x_label") or "").strip().rstrip(".")
+    return f"{kind}: {name}. Details follow." if name else f"{kind}. Details follow."
+
+
+def _keep_ids(path, figure, pairs, write, *args, **options):
+    """write(path, objgen, ...), then point the Figures still to do at their new ids: saving new objects can
     renumber the other objects in the file, so an id taken before the save may name nothing afterwards."""
     before = [f["objgen"] for f in placeholder_figures(path)]
-    done, why = add_table_layer(path, figure["objgen"], picture, data, **options)
+    done, why = write(path, figure["objgen"], *args, **options)
     if done:
         after = [f["objgen"] for f in placeholder_figures(path)]
         old = [objgen for objgen in before if objgen != figure["objgen"]]     # the same Figures, in the same order
@@ -139,8 +150,8 @@ def describe_charts(state):
     checked = {True: [], False: [], None: []}         # verified flag -> pages of described charts
     real_tables = 0                                  # table pictures turned into real tables
     layer_failed = []                                # (page, reason): described in words instead
-    chart_tables = []                                # pages of charts with a short sentence and a real table
-    chart_table_failed = []                          # (page, reason): the chart keeps its full sentence
+    as_text = []                                     # pages whose description is a paragraph after the picture
+    text_failed = []                                 # (page, reason): the description stays in the picture's alt
     notes_per_chart = []                             # one line per described chart: verified or estimated
     failed_charts = []                               # (page, step, error type, description): failed in one of the six steps
     error_ids = []                                   # the id of each failed chart in the error database, or None
@@ -178,11 +189,11 @@ def describe_charts(state):
                 step = STEP_CHECK
                 data = verify_chart(image, data)          # are the numbers printed on the chart? (never raises)
             step = STEP_DESCRIBE
-            overview = short = None
             page_text = _page_text(path, picture["page"], texts)
             try:
                 sentence = describe(data, page_text=page_text)
-                short = None if data.get("geometry") else short_with_table(data, page_text)
+                if not data.get("geometry"):
+                    sentence = short_description(data, page_text) or sentence     # many bars: the shape, not every value
                 overview = ai_description(data.get("description"), data.get("printed") or ())
                 if overview:                             # the model's own words first, then the numbers we wrote
                     sentence = f"{overview} {DETAILS} {sentence}"
@@ -200,29 +211,18 @@ def describe_charts(state):
                 # A table we read ourselves: give the screen reader a real table (best), else the long description.
                 layered = dict(data, title="") if _already_on_the_page(data.get("title", ""), page_text) else data
                 step = STEP_TABLE_LAYER
-                done, why = _add_table(path, figure, pairs, picture, layered)
+                done, why = _keep_ids(path, figure, pairs, add_table_layer, picture, layered)
                 if done:
                     real_tables += 1
                     described += 1
                     continue
                 layer_failed.append((picture["page"], why))
-            written = False                              # True once the table layer has saved the description too
-            if short:
-                # Many values: a short sentence for the Figure, and every value in a real table after it.
-                text, columns, rows = short
-                name = str(data.get("title") or data.get("y_label") or "").strip()
-                table = {"columns": columns, "rows": rows, "title": f"Values for {name}" if name else "Chart values",
-                         "geometry": {"size": (len(columns), len(rows) + 1), "x_lines": list(range(len(columns) + 1)),
-                                      "y_lines": list(range(len(rows) + 2))}}       # an even grid over the picture
-                step = STEP_TABLE_LAYER
-                written, why = _add_table(path, figure, pairs, picture, table,
-                                          alt=f"{overview} {DETAILS} {text}" if overview else text)
-                if written:
-                    chart_tables.append(picture["page"])
-                else:
-                    chart_table_failed.append((picture["page"], why))
             step = STEP_WRITE
-            if not written:
+            written, why = _keep_ids(path, figure, pairs, add_description_layer, picture, sentence, _short_alt(data))
+            if written:
+                as_text.append(picture["page"])
+            else:
+                text_failed.append((picture["page"], why))
                 set_figure_description(path, figure["objgen"], sentence, ai_written=True)   # marked in the file, not spoken
             described += 1
             if "verified" in data:
@@ -314,18 +314,18 @@ def describe_charts(state):
         issues.append(_issue("agent:chart-type-unsupported",
                              f"{_n(len(unsupported), 'picture is', 'pictures are')} not a chart type the agent can describe "
                              f"yet (bar, line, pie, donut, scatter, table). Pages: {_pages(unsupported)}.", len(unsupported)))
-    if chart_tables:
-        notes.append(f"{_n(len(chart_tables), 'chart has', 'charts have')} a short description and a real table "
-                     f"with every value. Pages: {_pages(chart_tables)}.")
-    for page, why in chart_table_failed:
-        notes.append(f"The chart on page {page} keeps its full description, not a short one with a table ({why}).")
+    if as_text:
+        notes.append(f"{_n(len(as_text), 'description is', 'descriptions are')} read as a paragraph right after "
+                     f"the picture, which itself has one short line. Pages: {_pages(as_text)}.")
+    for page, why in text_failed:
+        notes.append(f"The description on page {page} stays on the picture itself ({why}).")
     if real_tables:
         notes.append(f"{_n(real_tables, 'table picture was', 'table pictures were')} turned into "
                      f"{'a real table' if real_tables == 1 else 'real tables'}: invisible text over the picture, "
                      "so a screen reader can move cell by cell. The picture looks the same.")
-    if real_tables or chart_tables:
+    if real_tables or as_text:
         again = validate({"working_pdf": path})                # the file changed, so check it again
-        notes.append("Checked again after adding real tables. " + " ".join(again.get("notes", [])))
+        notes.append("Checked again after adding text for screen readers. " + " ".join(again.get("notes", [])))
         validator = {k: again[k] for k in ("validated", "validator_issues") if k in again}
     else:
         validator = {}

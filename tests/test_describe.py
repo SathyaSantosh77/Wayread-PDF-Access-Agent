@@ -1,6 +1,6 @@
 import pytest
 
-from pdfaccess.describe import TABLE_SENTENCE, describe, describe_bar, short_with_table
+from pdfaccess.describe import describe, describe_bar, short_description
 
 SALES = {"type": "bar", "title": "Quarterly sales", "x_label": "Quarter", "y_label": "Sales (thousands)",
          "categories": ["Q1", "Q2", "Q3", "Q4"], "values": [12, 18, 9, 20]}
@@ -107,50 +107,31 @@ WEEKS = {"type": "bar", "title": "Sales growth", "y_label": "Growth", "unit": "%
                     {"name": "Week ending May 3", "values": [1.5, 24.5, 18.5]}]}
 
 
-def test_grouped_bars_with_many_values_get_a_short_sentence_and_a_table():
-    text, columns, rows = short_with_table(WEEKS)
+def test_grouped_bars_with_many_values_get_a_short_sentence():
+    text = short_description(WEEKS)
     assert text.startswith("Bar chart titled Sales growth. There are 3 groups and 3 series. "
                            "The groups are Beverage, Alcohol and Dairy. "
                            "The series are Week ending March 8, April 12 and May 3.")
     assert "Week ending April 12: highest is Alcohol at 29.5 percent, lowest is Beverage at 6.5 percent." in text
-    assert text.endswith(TABLE_SENTENCE)
-    assert "Dairy: " not in text                                      # the values per group are in the table only
-    assert columns == ["Group", "Week ending March 8", "Week ending April 12", "Week ending May 3"]
-    assert rows[1] == ["Alcohol", "3.5 percent", "29.5 percent", "24.5 percent"]
+    assert "Dairy: " not in text and "table" not in text              # the shape of the chart, not every value
 
 
 def test_few_values_or_one_series_keep_the_full_sentence():
     small = dict(WEEKS, series=WEEKS["series"][:2])                    # 6 values
-    assert short_with_table(small) is None
-    assert short_with_table(SALES) is None
+    assert short_description(small) is None
+    assert short_description(SALES) is None
 
 
 def test_many_single_bars_say_the_count_and_the_three_highest_and_lowest():
     bars = {"type": "bar", "categories": list("ABCDEFGHI"), "values": [5, 9, 1, 7, 3, 8, 2, 6, 4]}
-    text, columns, rows = short_with_table(bars)
+    text = short_description(bars)
     assert "There are 9 bars. The 3 highest are B at 9, F at 8 and D at 7. The 3 lowest are C at 1, G at 2 and E at 3." in text
-    assert columns == ["Name", "Value"] and rows[0] == ["A", "5"] and len(rows) == 9
 
 
-def test_lines_keep_their_sentence_and_the_table_has_every_point():
-    line = {"type": "line", "x_label": "Year", "categories": [str(y) for y in range(2010, 2015)],
-            "series": [{"name": "Men", "values": [1, 2, 3, 4, 5]}, {"name": "Women", "values": [None, 2, 4, 6, 8]}]}
-    text, columns, rows = short_with_table(line)
-    assert "Men starts at 1 in 2010 and ends at 5 in 2014." in text and text.endswith(TABLE_SENTENCE)
-    assert columns == ["Year", "Men", "Women"]
-    assert rows[0] == ["2010", "1", ""]                               # no point there: an empty cell
-
-
-def test_scatter_plots_put_every_point_in_the_table():
-    scatter = {"type": "scatter", "x_label": "Age", "y_label": "Height", "points": [[x, x * 2] for x in range(9)]}
-    text, columns, rows = short_with_table(scatter)
-    assert "There are 9 points." in text
-    assert columns == ["Age", "Height"] and rows[3] == ["3", "6"]
-
-
-def test_pie_charts_keep_their_full_sentence():
+def test_other_charts_keep_their_full_sentence():
     pie = {"type": "pie", "labels": list("ABCDEFGHI"), "values": [20, 15, 15, 10, 10, 10, 10, 5, 5]}
-    assert short_with_table(pie) is None
+    line = {"type": "line", "categories": [str(y) for y in range(2010, 2020)], "series": [{"name": "Men", "values": list(range(10))}]}
+    assert short_description(pie) is None and short_description(line) is None
 
 
 def test_the_money_named_in_the_axis_title_beats_the_models_sign():

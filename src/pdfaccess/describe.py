@@ -221,8 +221,7 @@ def describe_grouped_bar(data):
     return " ".join(part for part in parts if part)
 
 
-SHORT_LIMIT = 8          # more values than this: a short sentence, and every value goes in a real table after it
-TABLE_SENTENCE = "All values are in the table that follows."
+SHORT_LIMIT = 8          # bar charts with more values than this get a short sentence: the shape, not every value
 
 
 def _series_names(names):
@@ -247,8 +246,7 @@ def _grouped_short(data):
             where = _join([group for group, value in zip(groups, entry["values"]) if value == target])
             ends.append(f"{word} is {where} at {_amount(target, data)}")
         parts.append(f"{name}: {ends[0]}, {ends[1]}.")
-    rows = [[group] + [_amount(entry["values"][i], data) for entry in series] for i, group in enumerate(groups)]
-    return parts, ["Group"] + names, rows, len(groups) * len(series)
+    return parts, len(groups) * len(series)
 
 
 def _bar_short(data):
@@ -258,54 +256,29 @@ def _bar_short(data):
     bottom = _join([f"{name} at {_amount(value, data)}" for name, value in reversed(bars[-3:])])
     parts = [_opener("Bar chart", data), _axes(data), f"There are {len(bars)} bars.",
              f"The 3 highest are {top}.", f"The 3 lowest are {bottom}."]
-    rows = [[str(name), _amount(value, data)] for name, value in zip(data["categories"], data["values"])]
-    return parts, ["Name", "Value"], rows, len(bars)
+    return parts, len(bars)
 
 
-def _line_short(data):
-    """Line charts already say only each line's start, end, highest and lowest: the table adds every point."""
-    series = data["series"]
-    names = [str(line.get("name") or "").strip() or f"Line {n}" for n, line in enumerate(series, start=1)]
-    rows = [[str(label)] + ["" if line["values"][i] is None else _amount(line["values"][i], data) for line in series]
-            for i, label in enumerate(data["categories"])]
-    count = sum(value is not None for line in series for value in line["values"])
-    return [describe_line(data)], [_axis_label(data.get("x_label"), data) or "Point"] + names, rows, count
-
-
-def _scatter_short(data):
-    """Scatter plots already give only the ranges when there are many points: the table adds every point."""
-    columns = [_axis_label(data.get("x_label"), data) or "Horizontal", _axis_label(data.get("y_label"), data) or "Vertical"]
-    rows = [[_show(x), _amount(y, data)] for x, y in data["points"]]
-    return [describe_scatter(data)], columns, rows, len(rows)
-
-
-def short_with_table(data, page_text=None):
-    """Bar, line and scatter charts with more than SHORT_LIMIT values: (short sentence, table columns, table rows),
-    else None. The sentence gives the shape of the chart; every value goes in the table that follows it.
-    Call it only after describe() accepted the data. Pie charts keep their full sentence."""
-    kind = str(data.get("type", "")).lower()
-    if kind not in ("bar", "line", "scatter"):
+def short_description(data, page_text=None):
+    """Bar charts with more than SHORT_LIMIT values: a short sentence that gives the shape of the chart, else None.
+    Call it only after describe() accepted the data. Other charts keep their full sentence."""
+    if str(data.get("type", "")).lower() != "bar":
         return None
     data = _with_numbers(data)
     if data.get("title") and _already_on_the_page(data["title"], page_text):
         data = dict(data, title="")
     series = data.get("series") if isinstance(data.get("series"), list) else []
-    if kind == "bar" and len(series) > 1:
-        parts, columns, rows, count = _grouped_short(data)
-    elif kind == "bar":
+    if len(series) > 1:
+        parts, count = _grouped_short(data)
+    else:
         if series and "values" not in data:                   # one series: an ordinary bar chart
             data = dict(data, values=series[0].get("values"))
-        parts, columns, rows, count = _bar_short(data)
-    elif kind == "line":
-        parts, columns, rows, count = _line_short(data)
-    else:
-        parts, columns, rows, count = _scatter_short(data)
+        parts, count = _bar_short(data)
     if count <= SHORT_LIMIT:
         return None
     if "verified" in data and data["verified"] is not True and not data.get("all_checked"):
         parts.append(ESTIMATE_SENTENCE)
-    parts.append(TABLE_SENTENCE)
-    return " ".join(part for part in parts if part), columns, rows
+    return " ".join(part for part in parts if part)
 
 
 def describe_bar(data):
