@@ -63,3 +63,22 @@ def test_missing_java_is_named_when_there_is_no_command(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError) as error:
         tag_module.tag(_state(tmp_path))
     assert "Java is not installed" in str(error.value)
+
+
+def test_the_packaged_program_ignores_a_tagger_on_the_path(monkeypatch, tmp_path):
+    import sys
+    import types
+    seen = {}
+
+    def fake_convert(src, output_dir=None, format=None, quiet=False):
+        seen["used"] = "own copy"
+        open(os.path.join(output_dir, "a_tagged.pdf"), "wb").write(b"%PDF-1.4")
+
+    fake = types.ModuleType("opendataloader_pdf")
+    fake.convert = fake_convert
+    monkeypatch.setitem(sys.modules, "opendataloader_pdf", fake)
+    monkeypatch.setattr(tag_module.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(tag_module.shutil, "which", lambda name: "C:/other/opendataloader-pdf.exe")
+    monkeypatch.setattr(tag_module.subprocess, "run", lambda *a, **k: pytest.fail("the PATH tagger was used"))
+    tag_module.tag(_state(tmp_path))
+    assert seen["used"] == "own copy"
