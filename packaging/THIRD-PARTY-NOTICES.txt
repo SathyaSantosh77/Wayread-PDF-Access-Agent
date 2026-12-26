@@ -1,426 +1,440 @@
-Wayread (PDFAccess) - third-party notices
-=========================================
-
-Wayread itself is MIT licensed (see LICENSE). It ships with the parts below. Each part keeps its own
-licence. The full licence texts are in the folder named in the last column, inside the "licenses" folder.
-All parts are shipped unmodified. The source code of each is at the link given.
-
-Parts inside other parts:
-- The tagger (_internal\opendataloader_pdf\jar\opendataloader-pdf-cli.jar) carries its own list of the Java libraries
-  inside it: _internal\opendataloader_pdf\THIRD_PARTY\THIRD_PARTY_LICENSES.md and the jar's META-INF folder.
-- numpy carries OpenBLAS, LAPACK and the GCC runtime library; pikepdf carries qpdf, libjpeg-turbo, zlib and
-  OpenSSL; Pillow carries libjpeg, libtiff, FreeType, HarfBuzz, WebP, zlib and others; pypdfium2 carries PDFium
-  and its parts. Their licences are in each package's folder.
-- Fonts: DejaVu and Liberation (licences in _internal\pdfaccess\fonts), URW base fonts (AGPL-3.0 with a font
-  embedding exception; COPYING and LICENSE in _internal\pdfaccess\fonts\urw). Fonts are used unmodified.
-- The Microsoft Visual C++ runtime notice is in licenses\pikepdf-10.19.0\third-party-licenses\microsoft-visual-cpp-runtime.txt.
-- python-windows-installer-LICENSE.txt is the licence file of the Python 3.13 Windows installer (taken
-  from 3.13.7; it adds the texts for bzip2, xz, libffi, OpenSSL, SQLite and Tcl/Tk that the Windows build uses).
-
-The parts, one per block:
-
-altgraph 0.17.5
-  Licence: MIT License
-  Source: https://github.com/ronaldoussoren/altgraph
-  Licence text: licenses\altgraph-0.17.5
-
-annotated-types 0.8.0
-  Licence: MIT
-  Source: https://github.com/annotated-types/annotated-types
-  Licence text: licenses\annotated-types-0.8.0
-
-anyio 4.16.0
-  Licence: MIT
-  Source: https://github.com/agronholm/anyio
-  Licence text: licenses\anyio-4.16.0
-
-attrs 26.1.0
-  Licence: MIT
-  Source: https://github.com/python-attrs/attrs
-  Licence text: licenses\attrs-26.1.0
-
-certifi 2026.11.20
-  Licence: MPL-2.0
-  Source: https://github.com/certifi/python-certifi
-  Licence text: licenses\certifi-2026.11.20
-
-cffi 2.1.1
-  Licence: MIT-0
-  Source: https://github.com/python-cffi/cffi
-  Licence text: licenses\cffi-2.1.1
-
-charset-normalizer 3.5.3
-  Licence: MIT
-  Source: https://github.com/jawah/charset_normalizer
-  Licence text: licenses\charset-normalizer-3.5.3
-
-cryptography 51.0.1
-  Licence: Apache-2.0 OR BSD-3-Clause
-  Source: https://github.com/pyca/cryptography
-  Licence text: licenses\cryptography-51.0.1
-
-distro 1.9.0
-  Licence: Apache-2.0
-  Source: https://github.com/python-distro/distro
-  Licence text: licenses\distro-1.9.0
-
-fonttools 4.69.1
-  Licence: MIT
-  Source: https://github.com/fonttools/fonttools
-  Licence text: licenses\fonttools-4.69.1
-
-fpdf2 2.9.0
-  Licence: LGPL-3.0-only
-  Source: https://py-pdf.github.io/fpdf2/
-  Licence text: licenses\fpdf2-2.9.0
-
-h11 0.16.0
-  Licence: MIT
-  Source: https://github.com/python-hyper/h11
-  Licence text: licenses\h11-0.16.0
-
-httpcore 1.0.9
-  Licence: BSD-3-Clause
-  Source: https://github.com/encode/httpcore
-  Licence text: licenses\httpcore-1.0.9
-
-httpcore2 2.18.2
-  Licence: BSD-3-Clause
-  Source: https://github.com/pydantic/httpx2
-  Licence text: licenses\httpcore2-2.18.2
-
-httpx 0.29.0
-  Licence: BSD-3-Clause
-  Source: https://github.com/encode/httpx
-  Licence text: licenses\httpx-0.29.0
-
-httpx2 2.18.2
-  Licence: BSD-3-Clause
-  Source: https://github.com/pydantic/httpx2
-  Licence text: licenses\httpx2-2.18.2
-
-idna 3.22
-  Licence: BSD-3-Clause
-  Source: https://github.com/kjd/idna
-  Licence text: licenses\idna-3.22
-
-img2pdf 0.6.3
-  Licence: GNU Lesser General Public License v3 (LGPLv3)
-  Source: https://gitlab.mister-muffin.de/josch/img2pdf
-  Licence text: licenses\img2pdf-0.6.3
-
-jsonpatch 1.49
-  Licence: BSD-3-Clause
-  Source: https://github.com/stefankoegl/python-json-patch
-  Licence text: licenses\jsonpatch-1.49
-
-jsonpointer 3.13
-  Licence: BSD-3-Clause
-  Source: https://github.com/stefankoegl/python-json-pointer
-  Licence text: licenses\jsonpointer-3.13
-
-jsonschema 4.26.0
-  Licence: MIT
-  Source: https://github.com/python-jsonschema/jsonschema
-  Licence text: licenses\jsonschema-4.26.0
-
-jsonschema-specifications 2025.9.1
-  Licence: MIT
-  Source: https://github.com/python-jsonschema/jsonschema-specifications
-  Licence text: licenses\jsonschema-specifications-2025.9.1
-
-langchain-core 1.9.6
-  Licence: MIT
-  Source: https://github.com/langchain-ai/langchain
-  Licence text: licenses\langchain-core-1.9.6
-
-langchain-protocol 0.0.22
-  Licence: MIT
-  Source: https://github.com/langchain-ai/agent-protocol/tree/main/streaming
-  Licence text: licenses\langchain-protocol-0.0.22
-
-langdetect 1.0.9
-  Licence: Apache-2.0
-  Source: https://github.com/Mimino666/langdetect
-  Licence text: licenses\langdetect-1.0.9
-
-langgraph 1.3.6
-  Licence: MIT
-  Source: https://github.com/langchain-ai/langgraph
-  Licence text: licenses\langgraph-1.3.6
-
-langgraph-checkpoint 4.4.2
-  Licence: MIT
-  Source: https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint
-  Licence text: licenses\langgraph-checkpoint-4.4.2
-
-langgraph-prebuilt 1.2.0
-  Licence: MIT
-  Source: https://github.com/langchain-ai/langgraph/tree/main/libs/prebuilt
-  Licence text: licenses\langgraph-prebuilt-1.2.0
-
-langgraph-sdk 0.4.17
-  Licence: MIT
-  Source: https://github.com/langchain-ai/langgraph/tree/main/libs/sdk-py
-  Licence text: licenses\langgraph-sdk-0.4.17
-
-langsmith 0.18.3
-  Licence: MIT
-  Source: https://github.com/langchain-ai/langsmith-python
-  Licence text: licenses\langsmith-0.18.3
-
-lxml 6.2.1
-  Licence: BSD-3-Clause
-  Source: https://github.com/lxml/lxml
-  Licence text: licenses\lxml-6.2.1
-
-markdown-it-py 4.4.0
-  Licence: MIT License
-  Source: https://github.com/executablebooks/markdown-it-py
-  Licence text: licenses\markdown-it-py-4.4.0
-
-mdurl 0.1.2
-  Licence: MIT License
-  Source: https://github.com/executablebooks/mdurl
-  Licence text: licenses\mdurl-0.1.2
-
-meteorjson 3.13.0
-  Licence: MPL-2.0 AND (Apache-2.0 OR MIT)
-  Source: https://github.com/trailofbits/meteorjson
-  Licence text: licenses\meteorjson-3.13.0
-
-numpy 2.5.5
-  Licence: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
-  Source: https://github.com/numpy/numpy
-  Licence text: licenses\numpy-2.5.5
-
-ocrmypdf 17.16.0
-  Licence: MPL-2.0
-  Source: https://github.com/ocrmypdf/OCRmyPDF
-  Licence text: licenses\ocrmypdf-17.16.0
-
-opendataloader-pdf 2.5.25
-  Licence: Apache-2.0
-  Source: https://github.com/opendataloader-project/opendataloader-pdf
-  Licence text: licenses\opendataloader-pdf-2.5.25
-
-ormsgpack 1.13.1
-  Licence: Apache-2.0 OR MIT
-  Source: https://github.com/ormsgpack/ormsgpack
-  Licence text: licenses\ormsgpack-1.13.1
-
-packaging 26.4
-  Licence: Apache-2.0 OR BSD-2-Clause
-  Source: https://github.com/pypa/packaging
-  Licence text: licenses\packaging-26.4
-
-pdfminer.six 20260107
-  Licence: MIT
-  Source: https://github.com/pdfminer/pdfminer.six
-  Licence text: licenses\pdfminer.six-20260107
-
-pdfplumber 0.11.11
-  Licence: MIT
-  Source: https://github.com/jsvine/pdfplumber
-  Licence text: licenses\pdfplumber-0.11.11
-
-pefile 2024.8.26
-  Licence: MIT
-  Source: https://github.com/erocarrera/pefile
-  Licence text: licenses\pefile-2024.8.26
-
-pikepdf 10.19.0
-  Licence: MPL-2.0
-  Source: https://github.com/pikepdf/pikepdf
-  Licence text: licenses\pikepdf-10.19.0
-
-pillow 13.0.0
-  Licence: MIT-CMU
-  Source: https://github.com/python-pillow/Pillow
-  Licence text: licenses\pillow-13.0.0
-
-pip 25.2
-  Licence: MIT
-  Source: https://github.com/pypa/pip
-  Licence text: licenses\pip-25.2
-
-pluggy 1.7.0
-  Licence: MIT
-  Source: https://github.com/pytest-dev/pluggy
-  Licence text: licenses\pluggy-1.7.0
-
-pycparser 3.12
-  Licence: BSD-3-Clause
-  Source: https://github.com/eliben/pycparser
-  Licence text: licenses\pycparser-3.12
-
-pydantic 2.14.4
-  Licence: MIT
-  Source: https://github.com/pydantic/pydantic
-  Licence text: licenses\pydantic-2.14.4
-
-pydantic_core 2.50.5
-  Licence: MIT
-  Source: https://github.com/pydantic/pydantic-core
-  Licence text: licenses\pydantic_core-2.50.5
-
-Pygments 2.21.1
-  Licence: BSD-2-Clause
-  Source: https://github.com/pygments/pygments
-  Licence text: licenses\Pygments-2.21.1
-
-pyinstaller 6.22.3
-  Licence: GPL-2.0-or-later WITH Bootloader-exception
-  Source: https://github.com/pyinstaller/pyinstaller
-  Licence text: licenses\pyinstaller-6.22.3
-
-pypdf 7.4.2
-  Licence: BSD-3-Clause
-  Source: https://github.com/py-pdf/pypdf
-  Licence text: licenses\pypdf-7.4.2
-
-pypdfium2 5.16.1
-  Licence: BSD-3-Clause AND Apache-2.0 (PDFium and its parts: see folder)
-  Source: https://github.com/pypdfium2-team/pypdfium2
-  Licence text: licenses\pypdfium2-5.16.1
-
-pywin32-ctypes 0.2.3
-  Licence: BSD-3-Clause
-  Source: https://github.com/enthought/pywin32-ctypes
-  Licence text: licenses\pywin32-ctypes-0.2.3
-
-PyYAML 6.0.5
-  Licence: MIT
-  Source: https://github.com/yaml/pyyaml
-  Licence text: licenses\PyYAML-6.0.5
-
-referencing 0.37.0
-  Licence: MIT
-  Source: https://github.com/python-jsonschema/referencing
-  Licence text: licenses\referencing-0.37.0
-
-requests 2.34.2
-  Licence: Apache-2.0
-  Source: https://github.com/psf/requests
-  Licence text: licenses\requests-2.34.2
-
-requests-toolbelt 1.0.0
-  Licence: Apache-2.0
-  Source: https://github.com/requests/toolbelt
-  Licence text: licenses\requests-toolbelt-1.0.0
-
-rich 15.0.0
-  Licence: MIT License
-  Source: https://github.com/Textualize/rich
-  Licence text: licenses\rich-15.0.0
-
-rpds-py 2026.12.2
-  Licence: MIT
-  Source: https://github.com/crate-py/rpds
-  Licence text: licenses\rpds-py-2026.12.2
-
-setuptools 84.2.1
-  Licence: MIT
-  Source: https://github.com/pypa/setuptools
-  Licence text: licenses\setuptools-84.2.1
-
-six 1.17.0
-  Licence: MIT
-  Source: https://github.com/benjaminp/six
-  Licence text: licenses\six-1.17.0
-
-sniffio 1.3.1
-  Licence: MIT OR Apache-2.0
-  Source: https://github.com/python-trio/sniffio
-  Licence text: licenses\sniffio-1.3.1
-
-tenacity 9.2.1
-  Licence: Apache-2.0
-  Source: https://github.com/jd/tenacity
-  Licence text: licenses\tenacity-9.2.1
-
-truststore 0.10.5
-  Licence: MIT
-  Source: https://github.com/sethmlarson/truststore
-  Licence text: licenses\truststore-0.10.5
-
-typing_extensions 4.16.0
-  Licence: PSF-2.0
-  Source: https://github.com/python/typing_extensions
-  Licence text: licenses\typing_extensions-4.16.0
-
-typing-inspection 0.4.5
-  Licence: MIT
-  Source: https://github.com/pydantic/typing-inspection
-  Licence text: licenses\typing-inspection-0.4.5
-
-uharfbuzz 0.57.0
-  Licence: Apache License 2.0
-  Source: https://github.com/trufont/uharfbuzz
-  Licence text: licenses\uharfbuzz-0.57.0
-
-urllib3 2.8.1
-  Licence: MIT
-  Source: https://github.com/urllib3/urllib3
-  Licence text: licenses\urllib3-2.8.1
-
-uuid_utils 1.3.0
-  Licence: BSD-3-Clause
-  Source: https://github.com/aminalaee/uuid-utils
-  Licence text: licenses\uuid_utils-1.3.0
-
-websockets 17.4
-  Licence: BSD-3-Clause
-  Source: https://github.com/python-websockets/websockets
-  Licence text: licenses\websockets-17.4
-
-wxPython 4.4.0
-  Licence: LGPL-2.0-or-later WITH WxWindows-exception-3.1
-  Source: https://github.com/wxWidgets/Phoenix
-  Licence text: licenses\wxPython-4.4.0
-
-xxhash 4.1.0
-  Licence: BSD-2-Clause
-  Source: https://github.com/ifduyue/python-xxhash
-  Licence text: licenses\xxhash-4.1.0
-
-zstandard 0.26.0
-  Licence: BSD-3-Clause
-  Source: https://github.com/indygreg/python-zstandard
-  Licence text: licenses\zstandard-0.26.0
-
-Python (runtime) 3.13.7
-  Licence: PSF-2.0, with parts under other licences (OpenSSL, libffi, zlib, bzip2, xz, expat ...)
-  Source: https://github.com/python/cpython
-  Licence text: licenses\python-3.13.7
-
-OpenSSL (libssl-3.dll, libcrypto-3.dll) 3.0.16
-  Licence: Apache-2.0 (text in the Python folder)
-  Source: https://github.com/openssl/openssl
-  Licence text: licenses\python-3.13.7
-
-SQLite (sqlite3.dll) 3.50.4
-  Licence: Public domain
-  Source: https://sqlite.org
-  Licence text: licenses\python-3.13.7
-
-libffi (libffi-8.dll) (version not known)
-  Licence: MIT (text in the Python folder)
-  Source: https://github.com/libffi/libffi
-  Licence text: licenses\python-3.13.7
-
-cairo (wx/libcairo-2.dll) (version not known)
-  Licence: LGPL-2.1 or MPL-1.1
-  Source: https://gitlab.freedesktop.org/cairo/cairo
-  Licence text: licenses\cairo
-
-Microsoft WebView2 Loader (wx/WebView2Loader.dll) 1.0.3719.77
-  Licence: BSD-3-Clause style (Microsoft)
-  Source: https://www.nuget.org/packages/Microsoft.Web.WebView2
-  Licence text: licenses\WebView2
-
-Microsoft Visual C++ runtime (MSVCP140, VCRUNTIME140, VCRUNTIME140_1) and Universal C runtime (ucrtbase, api-ms-win-*) 14.40-14.52 / 10.0.26100
-  Licence: Microsoft redistributable files, shipped unmodified
-  Source: https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
-  Licence text: licenses\pikepdf-10.19.0
-
+Wayread (PDFAccess) - third-party notices
+=========================================
+
+Wayread itself is MIT licensed (see LICENSE). It ships with the parts below. Each part keeps its own
+licence. The full licence texts are in the folder named in the last column, inside the "licenses" folder.
+All parts are shipped unmodified. The source code of each is at the link given.
+
+The installer (Wayread-Setup) also puts these two next to the program, unmodified:
+
+Java runtime: Eclipse Temurin JRE 21.0.13.1+2 (folder java)
+  Licence: GPL-2.0 with the Classpath Exception; some parts under other licences
+  Source: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk-sources_21.0.13.1_2.tar.gz
+  Licence text: java\legal (java.base\LICENSE, ASSEMBLY_EXCEPTION and the other folders)
+
+veraPDF 1.30.4 (folder verapdf)
+  Licence: GPL-3.0-or-later or MPL-2.0, your choice
+  Source: https://github.com/veraPDF/veraPDF-apps
+  Licence text: verapdf\LICENSE.GPL and verapdf\LICENSE.MPL
+
+Setup downloads Tesseract and Ollama from their own sites and runs their own installers. They are not part of Wayread.
+
+Parts inside other parts:
+- The tagger (_internal\opendataloader_pdf\jar\opendataloader-pdf-cli.jar) carries its own list of the Java libraries
+  inside it: _internal\opendataloader_pdf\THIRD_PARTY\THIRD_PARTY_LICENSES.md and the jar's META-INF folder.
+- numpy carries OpenBLAS, LAPACK and the GCC runtime library; pikepdf carries qpdf, libjpeg-turbo, zlib and
+  OpenSSL; Pillow carries libjpeg, libtiff, FreeType, HarfBuzz, WebP, zlib and others; pypdfium2 carries PDFium
+  and its parts. Their licences are in each package's folder.
+- Fonts: DejaVu and Liberation (licences in _internal\pdfaccess\fonts), URW base fonts (AGPL-3.0 with a font
+  embedding exception; COPYING and LICENSE in _internal\pdfaccess\fonts\urw). Fonts are used unmodified.
+- The Microsoft Visual C++ runtime notice is in licenses\pikepdf-10.19.0\third-party-licenses\microsoft-visual-cpp-runtime.txt.
+- python-windows-installer-LICENSE.txt is the licence file of the Python 3.13 Windows installer (taken
+  from 3.13.7; it adds the texts for bzip2, xz, libffi, OpenSSL, SQLite and Tcl/Tk that the Windows build uses).
+
+The parts, one per block:
+
+altgraph 0.17.5
+  Licence: MIT License
+  Source: https://github.com/ronaldoussoren/altgraph
+  Licence text: licenses\altgraph-0.17.5
+
+annotated-types 0.8.0
+  Licence: MIT
+  Source: https://github.com/annotated-types/annotated-types
+  Licence text: licenses\annotated-types-0.8.0
+
+anyio 4.16.0
+  Licence: MIT
+  Source: https://github.com/agronholm/anyio
+  Licence text: licenses\anyio-4.16.0
+
+attrs 26.1.0
+  Licence: MIT
+  Source: https://github.com/python-attrs/attrs
+  Licence text: licenses\attrs-26.1.0
+
+certifi 2026.11.20
+  Licence: MPL-2.0
+  Source: https://github.com/certifi/python-certifi
+  Licence text: licenses\certifi-2026.11.20
+
+cffi 2.1.1
+  Licence: MIT-0
+  Source: https://github.com/python-cffi/cffi
+  Licence text: licenses\cffi-2.1.1
+
+charset-normalizer 3.5.3
+  Licence: MIT
+  Source: https://github.com/jawah/charset_normalizer
+  Licence text: licenses\charset-normalizer-3.5.3
+
+cryptography 51.0.1
+  Licence: Apache-2.0 OR BSD-3-Clause
+  Source: https://github.com/pyca/cryptography
+  Licence text: licenses\cryptography-51.0.1
+
+distro 1.9.0
+  Licence: Apache-2.0
+  Source: https://github.com/python-distro/distro
+  Licence text: licenses\distro-1.9.0
+
+fonttools 4.69.1
+  Licence: MIT
+  Source: https://github.com/fonttools/fonttools
+  Licence text: licenses\fonttools-4.69.1
+
+fpdf2 2.9.0
+  Licence: LGPL-3.0-only
+  Source: https://py-pdf.github.io/fpdf2/
+  Licence text: licenses\fpdf2-2.9.0
+
+h11 0.16.0
+  Licence: MIT
+  Source: https://github.com/python-hyper/h11
+  Licence text: licenses\h11-0.16.0
+
+httpcore 1.0.9
+  Licence: BSD-3-Clause
+  Source: https://github.com/encode/httpcore
+  Licence text: licenses\httpcore-1.0.9
+
+httpcore2 2.18.2
+  Licence: BSD-3-Clause
+  Source: https://github.com/pydantic/httpx2
+  Licence text: licenses\httpcore2-2.18.2
+
+httpx 0.29.0
+  Licence: BSD-3-Clause
+  Source: https://github.com/encode/httpx
+  Licence text: licenses\httpx-0.29.0
+
+httpx2 2.18.2
+  Licence: BSD-3-Clause
+  Source: https://github.com/pydantic/httpx2
+  Licence text: licenses\httpx2-2.18.2
+
+idna 3.22
+  Licence: BSD-3-Clause
+  Source: https://github.com/kjd/idna
+  Licence text: licenses\idna-3.22
+
+img2pdf 0.6.3
+  Licence: GNU Lesser General Public License v3 (LGPLv3)
+  Source: https://gitlab.mister-muffin.de/josch/img2pdf
+  Licence text: licenses\img2pdf-0.6.3
+
+jsonpatch 1.49
+  Licence: BSD-3-Clause
+  Source: https://github.com/stefankoegl/python-json-patch
+  Licence text: licenses\jsonpatch-1.49
+
+jsonpointer 3.13
+  Licence: BSD-3-Clause
+  Source: https://github.com/stefankoegl/python-json-pointer
+  Licence text: licenses\jsonpointer-3.13
+
+jsonschema 4.26.0
+  Licence: MIT
+  Source: https://github.com/python-jsonschema/jsonschema
+  Licence text: licenses\jsonschema-4.26.0
+
+jsonschema-specifications 2025.9.1
+  Licence: MIT
+  Source: https://github.com/python-jsonschema/jsonschema-specifications
+  Licence text: licenses\jsonschema-specifications-2025.9.1
+
+langchain-core 1.9.6
+  Licence: MIT
+  Source: https://github.com/langchain-ai/langchain
+  Licence text: licenses\langchain-core-1.9.6
+
+langchain-protocol 0.0.22
+  Licence: MIT
+  Source: https://github.com/langchain-ai/agent-protocol/tree/main/streaming
+  Licence text: licenses\langchain-protocol-0.0.22
+
+langdetect 1.0.9
+  Licence: Apache-2.0
+  Source: https://github.com/Mimino666/langdetect
+  Licence text: licenses\langdetect-1.0.9
+
+langgraph 1.3.6
+  Licence: MIT
+  Source: https://github.com/langchain-ai/langgraph
+  Licence text: licenses\langgraph-1.3.6
+
+langgraph-checkpoint 4.4.2
+  Licence: MIT
+  Source: https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint
+  Licence text: licenses\langgraph-checkpoint-4.4.2
+
+langgraph-prebuilt 1.2.0
+  Licence: MIT
+  Source: https://github.com/langchain-ai/langgraph/tree/main/libs/prebuilt
+  Licence text: licenses\langgraph-prebuilt-1.2.0
+
+langgraph-sdk 0.4.17
+  Licence: MIT
+  Source: https://github.com/langchain-ai/langgraph/tree/main/libs/sdk-py
+  Licence text: licenses\langgraph-sdk-0.4.17
+
+langsmith 0.18.3
+  Licence: MIT
+  Source: https://github.com/langchain-ai/langsmith-python
+  Licence text: licenses\langsmith-0.18.3
+
+lxml 6.2.1
+  Licence: BSD-3-Clause
+  Source: https://github.com/lxml/lxml
+  Licence text: licenses\lxml-6.2.1
+
+markdown-it-py 4.4.0
+  Licence: MIT License
+  Source: https://github.com/executablebooks/markdown-it-py
+  Licence text: licenses\markdown-it-py-4.4.0
+
+mdurl 0.1.2
+  Licence: MIT License
+  Source: https://github.com/executablebooks/mdurl
+  Licence text: licenses\mdurl-0.1.2
+
+meteorjson 3.13.0
+  Licence: MPL-2.0 AND (Apache-2.0 OR MIT)
+  Source: https://github.com/trailofbits/meteorjson
+  Licence text: licenses\meteorjson-3.13.0
+
+numpy 2.5.5
+  Licence: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+  Source: https://github.com/numpy/numpy
+  Licence text: licenses\numpy-2.5.5
+
+ocrmypdf 17.16.0
+  Licence: MPL-2.0
+  Source: https://github.com/ocrmypdf/OCRmyPDF
+  Licence text: licenses\ocrmypdf-17.16.0
+
+opendataloader-pdf 2.5.25
+  Licence: Apache-2.0
+  Source: https://github.com/opendataloader-project/opendataloader-pdf
+  Licence text: licenses\opendataloader-pdf-2.5.25
+
+ormsgpack 1.13.1
+  Licence: Apache-2.0 OR MIT
+  Source: https://github.com/ormsgpack/ormsgpack
+  Licence text: licenses\ormsgpack-1.13.1
+
+packaging 26.4
+  Licence: Apache-2.0 OR BSD-2-Clause
+  Source: https://github.com/pypa/packaging
+  Licence text: licenses\packaging-26.4
+
+pdfminer.six 20260107
+  Licence: MIT
+  Source: https://github.com/pdfminer/pdfminer.six
+  Licence text: licenses\pdfminer.six-20260107
+
+pdfplumber 0.11.11
+  Licence: MIT
+  Source: https://github.com/jsvine/pdfplumber
+  Licence text: licenses\pdfplumber-0.11.11
+
+pefile 2024.8.26
+  Licence: MIT
+  Source: https://github.com/erocarrera/pefile
+  Licence text: licenses\pefile-2024.8.26
+
+pikepdf 10.19.0
+  Licence: MPL-2.0
+  Source: https://github.com/pikepdf/pikepdf
+  Licence text: licenses\pikepdf-10.19.0
+
+pillow 13.0.0
+  Licence: MIT-CMU
+  Source: https://github.com/python-pillow/Pillow
+  Licence text: licenses\pillow-13.0.0
+
+pip 25.2
+  Licence: MIT
+  Source: https://github.com/pypa/pip
+  Licence text: licenses\pip-25.2
+
+pluggy 1.7.0
+  Licence: MIT
+  Source: https://github.com/pytest-dev/pluggy
+  Licence text: licenses\pluggy-1.7.0
+
+pycparser 3.12
+  Licence: BSD-3-Clause
+  Source: https://github.com/eliben/pycparser
+  Licence text: licenses\pycparser-3.12
+
+pydantic 2.14.4
+  Licence: MIT
+  Source: https://github.com/pydantic/pydantic
+  Licence text: licenses\pydantic-2.14.4
+
+pydantic_core 2.50.5
+  Licence: MIT
+  Source: https://github.com/pydantic/pydantic-core
+  Licence text: licenses\pydantic_core-2.50.5
+
+Pygments 2.21.1
+  Licence: BSD-2-Clause
+  Source: https://github.com/pygments/pygments
+  Licence text: licenses\Pygments-2.21.1
+
+pyinstaller 6.22.3
+  Licence: GPL-2.0-or-later WITH Bootloader-exception
+  Source: https://github.com/pyinstaller/pyinstaller
+  Licence text: licenses\pyinstaller-6.22.3
+
+pypdf 7.4.2
+  Licence: BSD-3-Clause
+  Source: https://github.com/py-pdf/pypdf
+  Licence text: licenses\pypdf-7.4.2
+
+pypdfium2 5.16.1
+  Licence: BSD-3-Clause AND Apache-2.0 (PDFium and its parts: see folder)
+  Source: https://github.com/pypdfium2-team/pypdfium2
+  Licence text: licenses\pypdfium2-5.16.1
+
+pywin32-ctypes 0.2.3
+  Licence: BSD-3-Clause
+  Source: https://github.com/enthought/pywin32-ctypes
+  Licence text: licenses\pywin32-ctypes-0.2.3
+
+PyYAML 6.0.5
+  Licence: MIT
+  Source: https://github.com/yaml/pyyaml
+  Licence text: licenses\PyYAML-6.0.5
+
+referencing 0.37.0
+  Licence: MIT
+  Source: https://github.com/python-jsonschema/referencing
+  Licence text: licenses\referencing-0.37.0
+
+requests 2.34.2
+  Licence: Apache-2.0
+  Source: https://github.com/psf/requests
+  Licence text: licenses\requests-2.34.2
+
+requests-toolbelt 1.0.0
+  Licence: Apache-2.0
+  Source: https://github.com/requests/toolbelt
+  Licence text: licenses\requests-toolbelt-1.0.0
+
+rich 15.0.0
+  Licence: MIT License
+  Source: https://github.com/Textualize/rich
+  Licence text: licenses\rich-15.0.0
+
+rpds-py 2026.12.2
+  Licence: MIT
+  Source: https://github.com/crate-py/rpds
+  Licence text: licenses\rpds-py-2026.12.2
+
+setuptools 84.2.1
+  Licence: MIT
+  Source: https://github.com/pypa/setuptools
+  Licence text: licenses\setuptools-84.2.1
+
+six 1.17.0
+  Licence: MIT
+  Source: https://github.com/benjaminp/six
+  Licence text: licenses\six-1.17.0
+
+sniffio 1.3.1
+  Licence: MIT OR Apache-2.0
+  Source: https://github.com/python-trio/sniffio
+  Licence text: licenses\sniffio-1.3.1
+
+tenacity 9.2.1
+  Licence: Apache-2.0
+  Source: https://github.com/jd/tenacity
+  Licence text: licenses\tenacity-9.2.1
+
+truststore 0.10.5
+  Licence: MIT
+  Source: https://github.com/sethmlarson/truststore
+  Licence text: licenses\truststore-0.10.5
+
+typing_extensions 4.16.0
+  Licence: PSF-2.0
+  Source: https://github.com/python/typing_extensions
+  Licence text: licenses\typing_extensions-4.16.0
+
+typing-inspection 0.4.5
+  Licence: MIT
+  Source: https://github.com/pydantic/typing-inspection
+  Licence text: licenses\typing-inspection-0.4.5
+
+uharfbuzz 0.57.0
+  Licence: Apache License 2.0
+  Source: https://github.com/trufont/uharfbuzz
+  Licence text: licenses\uharfbuzz-0.57.0
+
+urllib3 2.8.1
+  Licence: MIT
+  Source: https://github.com/urllib3/urllib3
+  Licence text: licenses\urllib3-2.8.1
+
+uuid_utils 1.3.0
+  Licence: BSD-3-Clause
+  Source: https://github.com/aminalaee/uuid-utils
+  Licence text: licenses\uuid_utils-1.3.0
+
+websockets 17.4
+  Licence: BSD-3-Clause
+  Source: https://github.com/python-websockets/websockets
+  Licence text: licenses\websockets-17.4
+
+wxPython 4.4.0
+  Licence: LGPL-2.0-or-later WITH WxWindows-exception-3.1
+  Source: https://github.com/wxWidgets/Phoenix
+  Licence text: licenses\wxPython-4.4.0
+
+xxhash 4.1.0
+  Licence: BSD-2-Clause
+  Source: https://github.com/ifduyue/python-xxhash
+  Licence text: licenses\xxhash-4.1.0
+
+zstandard 0.26.0
+  Licence: BSD-3-Clause
+  Source: https://github.com/indygreg/python-zstandard
+  Licence text: licenses\zstandard-0.26.0
+
+Python (runtime) 3.13.7
+  Licence: PSF-2.0, with parts under other licences (OpenSSL, libffi, zlib, bzip2, xz, expat ...)
+  Source: https://github.com/python/cpython
+  Licence text: licenses\python-3.13.7
+
+OpenSSL (libssl-3.dll, libcrypto-3.dll) 3.0.16
+  Licence: Apache-2.0 (text in the Python folder)
+  Source: https://github.com/openssl/openssl
+  Licence text: licenses\python-3.13.7
+
+SQLite (sqlite3.dll) 3.50.4
+  Licence: Public domain
+  Source: https://sqlite.org
+  Licence text: licenses\python-3.13.7
+
+libffi (libffi-8.dll) (version not known)
+  Licence: MIT (text in the Python folder)
+  Source: https://github.com/libffi/libffi
+  Licence text: licenses\python-3.13.7
+
+cairo (wx/libcairo-2.dll) (version not known)
+  Licence: LGPL-2.1 or MPL-1.1
+  Source: https://gitlab.freedesktop.org/cairo/cairo
+  Licence text: licenses\cairo
+
+Microsoft WebView2 Loader (wx/WebView2Loader.dll) 1.0.3719.77
+  Licence: BSD-3-Clause style (Microsoft)
+  Source: https://www.nuget.org/packages/Microsoft.Web.WebView2
+  Licence text: licenses\WebView2
+
+Microsoft Visual C++ runtime (MSVCP140, VCRUNTIME140, VCRUNTIME140_1) and Universal C runtime (ucrtbase, api-ms-win-*) 14.40-14.52 / 10.0.26100
+  Licence: Microsoft redistributable files, shipped unmodified
+  Source: https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+  Licence text: licenses\pikepdf-10.19.0
+
