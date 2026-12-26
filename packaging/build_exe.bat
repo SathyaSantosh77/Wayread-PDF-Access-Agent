@@ -25,5 +25,9 @@ if errorlevel 1 (
   echo The build failed. Read the last lines above.
   exit /b 1
 )
+rem Licence texts go next to the program: ours, and those of every part it ships with.
+copy /y LICENSE dist\PDFAccess\LICENSE.txt >nul
+copy /y packaging\THIRD-PARTY-NOTICES.txt dist\PDFAccess\ >nul
+xcopy /e /i /y /q packaging\licenses dist\PDFAccess\licenses >nul
 echo.
 echo Done. Run dist\PDFAccess\PDFAccess.exe . Share the whole dist\PDFAccess folder, zipped.
