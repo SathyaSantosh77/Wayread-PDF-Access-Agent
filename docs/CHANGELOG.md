@@ -1,7 +1,8 @@
-## Version 0.2.0 (2026-12-25)
-- Charts: bar, line and scatter charts with more than 8 values get a short description and a real table with every value. Descriptions start with the model's overview, say the unit named in the axis title, say pie percentages as printed, and say "around" for values a little off the printed numbers.
+## Version 0.2.0 (2026-12-26)
+- Charts: each chart picture has one short line ("Bar chart: Sales growth. Details follow."), and the full description follows it as a paragraph, so a screen reader says "graphic" once instead of before every line. Bar charts with more than 8 values get a short description: the groups and series by name, then the highest and lowest. Descriptions start with the model's overview, say the unit named in the axis title, say pie percentages as printed, and say "around" for values a little off the printed numbers.
 - Charts are read from the picture's own stored pixels instead of a re-drawn copy (513 to 580 of 690 values right on 50 ChartQA charts).
 - Big chart pictures get more model room automatically instead of failing. The model is unloaded every 10 charts and at the end of each document, so its memory no longer keeps growing.
+- Window program: "Read here" opens the repaired PDF in the Edge browser, which has Read aloud. The "Open in my PDF reader" button is removed.
 - A failed chart no longer stops the others; each failure gets an error id stored in a small database.
 - PDF/UA fixes: links, form fields, skipped heading levels, embedded fonts and glyph widths, embedded files, hidden layers, uneven table rows, drawings and artifacts.
 - On 213 test PDFs: 206 pass the PDF/UA check (85 before these changes).
