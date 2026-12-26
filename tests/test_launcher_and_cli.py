@@ -80,6 +80,13 @@ def test_setup_report_says_what_is_missing(monkeypatch):
     assert "pip install opendataloader-pdf" in text and "Ollama is not running" in text
 
 
+def test_setup_report_knows_the_packaged_program_carries_ocrmypdf(monkeypatch):
+    monkeypatch.setattr(launcher.shutil, "which", lambda name: None)
+    monkeypatch.setattr(launcher.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(launcher, "ollama_models", lambda host: None)
+    assert (True, "OCRmyPDF is installed, so scanned pages can be read.") in launcher.setup_report()
+
+
 def test_setup_report_notices_a_missing_model(monkeypatch):
     monkeypatch.setattr(launcher, "ollama_models", lambda host: ["llama3:latest"])
     items = launcher.setup_report()

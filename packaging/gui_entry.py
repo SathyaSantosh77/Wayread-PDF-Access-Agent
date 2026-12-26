@@ -3,8 +3,11 @@
 A windowed program has no console, so sys.stdout and sys.stderr are None. Some libraries print, and
 printing to None crashes, so point them at a bin first.
 """
+import multiprocessing
 import os
 import sys
+
+multiprocessing.freeze_support()     # OCRmyPDF starts helper processes; a packaged program needs this
 
 if sys.stdout is None:
     sys.stdout = open(os.devnull, "w")
@@ -21,6 +24,11 @@ if sys.platform == "win32":
         _original_init(self, *args, **kwargs)
 
     subprocess.Popen.__init__ = _quiet_init
+
+# Wayread runs OCR by starting this same program with --ocrmypdf (see pdfaccess/nodes/ocr.py).
+if sys.argv[1:2] == ["--ocrmypdf"]:
+    from ocrmypdf.__main__ import run
+    sys.exit(run(sys.argv[2:]))
 
 from pdfaccess.gui import main  # noqa: E402
 

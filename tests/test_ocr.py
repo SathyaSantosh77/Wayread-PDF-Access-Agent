@@ -94,3 +94,9 @@ def test_ocr_that_takes_too_long_is_stopped_and_reported(monkeypatch, tmp_path):
     issue = result["agent_issues"][0]
     assert issue["id"] == "agent:ocr-timeout"
     assert issue["description"] == "OCR was stopped after 30 minutes, so these scanned pages have no readable text: 2, 3"
+
+
+def test_the_packaged_program_runs_ocr_with_its_own_copy(monkeypatch):
+    monkeypatch.setattr(ocr_module.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(ocr_module.sys, "executable", "C:/Wayread/PDFAccess.exe")
+    assert ocr_module._command() == ["C:/Wayread/PDFAccess.exe", "--ocrmypdf"]
