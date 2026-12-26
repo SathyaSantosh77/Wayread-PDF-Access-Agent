@@ -4,7 +4,7 @@
 langgraph
 pikepdf
 pypdf
-opendataloader-pdf
+opendataloader-pdf<2.6
 langdetect
 pdfplumber
 pillow
