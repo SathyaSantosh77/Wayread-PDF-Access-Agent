@@ -17,11 +17,12 @@ For people who see the screen but not well:
   * the View menu has a dark theme and a black-and-yellow high-contrast theme of our own;
   * buttons are tall, and grow with the text.
 
-Reading the repaired PDF. A viewer that draws pages as pictures would be silent for a screen reader, which
-defeats the purpose. So "Read here" uses the Edge viewer (WebView2), which reads the PDF's tags and which
-NVDA can read. Where Edge is not available, we open the user's own PDF reader instead.
+Reading the repaired PDF. "Read here" opens it in the Edge browser: its PDF viewer reads the PDF's tags, NVDA can
+read it, and it has Read aloud for people without a screen reader. Where Edge cannot be started, we open the user's
+own PDF reader instead.
 """
 import os
+import subprocess
 import threading
 from pathlib import Path
 
@@ -50,25 +51,30 @@ HEAD_ERROR = "Something went wrong."
 SHORTCUTS = (
     "Choose a PDF: Ctrl+O, or Alt+C\n"
     "Change where repaired copies are saved: Alt+L\n"
-    "Read the repaired PDF in this program: Alt+R\n"
-    "Open it in your own PDF reader: Alt+O\n"
+    "Read the repaired PDF in Edge, which can also read it aloud: Alt+R\n"
     "Show it in its folder: Alt+I\n"
     "Larger text: Ctrl+= (the plus key)\n"
     "Smaller text: Ctrl+-\n"
     "Normal text size: Ctrl+0\n"
     "Menus: Alt+F (File), Alt+V (View), Alt+H (Help)\n"
-    "Close a reading window: Ctrl+W\n"
     "Close this program: Escape or Alt+F4"
 )
 
 
-def edge_viewer_available():
-    """True when a PDF can be shown inside our window (the Edge WebView2 viewer)."""
-    try:
-        import wx.html2 as html2
-        return bool(html2.WebView.IsBackendAvailable(html2.WebViewBackendEdge))
-    except Exception:
-        return False
+EDGE_FOLDERS = ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA")
+
+
+def open_in_edge(path):
+    """Open the file in the Edge browser. Return False when Edge is not found or does not start."""
+    for folder in EDGE_FOLDERS:
+        edge = Path(os.environ.get(folder, "")) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+        if os.environ.get(folder) and edge.is_file():
+            try:
+                subprocess.Popen([str(edge), Path(path).resolve().as_uri()])
+                return True
+            except OSError:
+                return False
+    return False
 
 
 def open_with_default_reader(path):
@@ -128,23 +134,6 @@ class PdfDrop(wx.FileDropTarget):
             return False
         wx.CallAfter(self.frame.start_from_drop, pdfs[0])
         return True
-
-
-class ReaderFrame(wx.Frame):
-    """A window that shows one PDF with the Edge viewer. Ctrl+W or Alt+F4 closes it."""
-
-    def __init__(self, parent, path):
-        super().__init__(parent, title="Reading " + os.path.basename(path), size=(900, 700))
-        import wx.html2 as html2
-        self.view = html2.WebView.New(self, backend=html2.WebViewBackendEdge)
-        # "#toolbar=0&navpanes=0" hides Edge's own toolbar and side panel, so a screen reader reads the document
-        # and not the zoom and print buttons. Ctrl+= and Ctrl+- still zoom.
-        self.view.LoadURL(Path(path).as_uri() + "#toolbar=0&navpanes=0")
-        close_id = wx.NewIdRef()
-        self.Bind(wx.EVT_MENU, lambda event: self.Close(), id=close_id)
-        self.SetAcceleratorTable(wx.AcceleratorTable([wx.AcceleratorEntry(wx.ACCEL_CTRL, ord("W"), close_id)]))
-        self.Centre()
-        self.view.SetFocus()
 
 
 class MainFrame(wx.Frame):
@@ -245,12 +234,10 @@ class MainFrame(wx.Frame):
         self.result_label = wx.StaticText(panel, label="Res&ult")
         self.result = wx.TextCtrl(panel, style=wx.TE_MULTILINE | wx.TE_READONLY)
         self.read_here = wx.Button(panel, label="&Read here")
-        self.open_reader = wx.Button(panel, label="&Open in my PDF reader")
         self.show_folder = wx.Button(panel, label="Show &in folder")
         self.set_result_buttons(False)
         row = wx.BoxSizer(wx.HORIZONTAL)
         row.Add(self.read_here, 0, wx.RIGHT, 10)
-        row.Add(self.open_reader, 0, wx.RIGHT, 10)
         row.Add(self.show_folder, 0)
 
         sizer = wx.BoxSizer(wx.VERTICAL)
@@ -271,7 +258,6 @@ class MainFrame(wx.Frame):
         self.choose.Bind(wx.EVT_BUTTON, self.on_choose)
         self.change.Bind(wx.EVT_BUTTON, self.on_change_location)
         self.read_here.Bind(wx.EVT_BUTTON, self.on_read_here)
-        self.open_reader.Bind(wx.EVT_BUTTON, self.on_open_reader)
         self.show_folder.Bind(wx.EVT_BUTTON, self.on_show_folder)
         self.Bind(wx.EVT_MENU, self.on_choose, self.menu_open)
         self.Bind(wx.EVT_MENU, lambda event: self.Close(), self.menu_exit)
@@ -305,7 +291,7 @@ class MainFrame(wx.Frame):
         for widget, extra, bold in self.headings:
             widget.SetFont(self.make_font(extra, bold))
         height = max(44, self.font_size * 4)            # tall buttons are easier to hit, and grow with the text
-        for widget in (self.choose, self.change, self.read_here, self.open_reader, self.show_folder):
+        for widget in (self.choose, self.change, self.read_here, self.show_folder):
             widget.SetMinSize(wx.Size(-1, height))
         self.apply_theme()
         self.intro.Wrap(max(300, self.client_width() - 60))
@@ -355,7 +341,7 @@ class MainFrame(wx.Frame):
             pass                                           # no icon is fine, the words are enough
 
     def set_result_buttons(self, enabled):
-        for button in (self.read_here, self.open_reader, self.show_folder):
+        for button in (self.read_here, self.show_folder):
             button.Enable(enabled)
 
     # ----- what the user does -----
@@ -452,16 +438,7 @@ class MainFrame(wx.Frame):
     def on_read_here(self, event):
         if not self.output_pdf:
             return
-        if edge_viewer_available():
-            try:
-                ReaderFrame(self, self.output_pdf).Show()
-                return
-            except Exception:                  # fall through to the user's own reader
-                pass
-        open_with_default_reader(self.output_pdf)
-
-    def on_open_reader(self, event):
-        if self.output_pdf:
+        if not open_in_edge(self.output_pdf):  # no Edge: the user's own reader
             open_with_default_reader(self.output_pdf)
 
     def on_show_folder(self, event):
