@@ -25,6 +25,20 @@ if sys.platform == "win32":
 
     subprocess.Popen.__init__ = _quiet_init
 
+# The installer puts a private Java and veraPDF next to the program. Use them when they are there,
+# so the user never has to install Java or set anything up.
+_here = os.path.dirname(sys.executable)
+if os.path.isdir(os.path.join(_here, "java", "bin")):
+    os.environ["PATH"] = os.path.join(_here, "java", "bin") + os.pathsep + os.environ.get("PATH", "")
+if os.path.isdir(os.path.join(_here, "verapdf", "bin")) and not os.environ.get("VERAPDF_CLASSPATH"):
+    os.environ["VERAPDF_CLASSPATH"] = os.path.join(_here, "verapdf", "bin", "*")
+# Tesseract (for OCR) is often installed without being added to PATH. Look in its usual folders.
+for _folder in (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Tesseract-OCR"),
+                os.path.join(os.environ.get("PROGRAMFILES", ""), "Tesseract-OCR")):
+    if os.path.isfile(os.path.join(_folder, "tesseract.exe")):
+        os.environ["PATH"] += os.pathsep + _folder
+        break
+
 # Wayread runs OCR by starting this same program with --ocrmypdf (see pdfaccess/nodes/ocr.py).
 if sys.argv[1:2] == ["--ocrmypdf"]:
     from ocrmypdf.__main__ import run
