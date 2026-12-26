@@ -38,11 +38,10 @@ The tagger node used to call the `opendataloader-pdf` command. A packaged progra
 
 ## Reading the repaired PDF inside the window
 
-The window has three buttons that wake up after a repair: "Read here" (Alt+R), "Open in my PDF reader" (Alt+O) and "Show in folder" (Alt+F). "Change location..." (Alt+L) chooses the folder for repaired copies.
+The window has two buttons that wake up after a repair: "Read here" (Alt+R), which opens the repaired PDF in the Edge browser (its viewer has Read aloud, and NVDA reads it), and "Show in folder" (Alt+I). "Change location..." (Alt+L) chooses the folder for repaired copies.
 
 "Read here" opens a second window that shows the PDF with the Edge viewer (WebView2, the part of Windows that Edge uses). We use it and not a viewer that draws the page as a picture, because a picture of a page is silent for a screen reader. Ctrl+W or Alt+F4 closes it. If the Edge viewer is not available, "Read here" opens your own PDF reader instead.
 
-Not tested yet: the Edge viewer window with NVDA, on real Windows. Test: repair a file, press Alt+R, and check that NVDA reads the headings (press H) and the table (press T). If it does not, tell me, and we use "Open in my PDF reader" as the main way.
 
 ## Look and feel (for everyone, built first for people who cannot see well)
 

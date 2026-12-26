@@ -169,29 +169,32 @@ def test_the_chosen_folder_is_used_and_the_reading_buttons_wake_up(gui, monkeypa
         return dict(GOOD, output_pdf="E:/out/x (accessible).pdf")
     monkeypatch.setattr(gui, "run", fake_run)
     frame = gui.MainFrame()
-    assert not frame.read_here.enabled and not frame.open_reader.enabled and not frame.show_folder.enabled
+    assert not frame.read_here.enabled and not frame.show_folder.enabled
     frame.save_dir = "E:/out"
     frame.work("x.pdf", False, frame.save_dir)
     finish_the_pending_call(gui)
     assert seen["out_dir"] == "E:/out" and frame.output_pdf == "E:/out/x (accessible).pdf"
-    assert frame.read_here.enabled and frame.open_reader.enabled and frame.show_folder.enabled
+    assert frame.read_here.enabled and frame.show_folder.enabled
     assert "Press Tab" in frame.result.value
 
 
-def test_read_here_falls_back_to_the_users_own_reader_without_the_edge_viewer(gui, monkeypatch):
-    opened = []
-    monkeypatch.setattr(gui, "edge_viewer_available", lambda: False)
-    monkeypatch.setattr(gui, "open_with_default_reader", opened.append)
+def test_read_here_opens_the_pdf_in_edge(gui, monkeypatch, tmp_path):
+    edge = tmp_path / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+    edge.parent.mkdir(parents=True)
+    edge.write_bytes(b"")
+    started = []
+    monkeypatch.setenv("PROGRAMFILES(X86)", str(tmp_path))
+    monkeypatch.setattr(gui.subprocess, "Popen", started.append)
+    monkeypatch.setattr(gui, "open_with_default_reader", lambda path: started.append("own reader"))
     frame = gui.MainFrame()
-    frame.output_pdf = "a.pdf"
+    frame.output_pdf = str(tmp_path / "a (accessible).pdf")
     frame.on_read_here(None)
-    assert opened == ["a.pdf"]
+    assert started == [[str(edge), (tmp_path / "a (accessible).pdf").as_uri()]]
 
 
-def test_read_here_falls_back_when_the_viewer_window_cannot_open(gui, monkeypatch):
+def test_read_here_falls_back_to_the_users_own_reader_without_edge(gui, monkeypatch):
     opened = []
-    monkeypatch.setattr(gui, "edge_viewer_available", lambda: True)
-    monkeypatch.setattr(gui, "ReaderFrame", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no WebView2")))
+    monkeypatch.setattr(gui, "EDGE_FOLDERS", ())
     monkeypatch.setattr(gui, "open_with_default_reader", opened.append)
     frame = gui.MainFrame()
     frame.output_pdf = "a.pdf"
