@@ -10,6 +10,7 @@ Both run the same Java program.
 import os
 import shutil
 import subprocess
+import sys
 
 from ..palettes import restore_palettes
 
@@ -46,7 +47,8 @@ def _has_tagger():
 
 
 def tag(state):
-    exe = shutil.which("opendataloader-pdf")
+    # the packaged program uses its own copy, never another version that happens to be on the PATH
+    exe = None if getattr(sys, "frozen", False) else shutil.which("opendataloader-pdf")
     if not exe and not _has_tagger():
         raise RuntimeError("opendataloader-pdf is not installed. Run: pip install opendataloader-pdf (it also needs Java).")
     out_dir = os.path.join(state["work_dir"], "tagged")
