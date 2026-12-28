@@ -381,6 +381,15 @@ def build():
     return page
 
 
+PAGE_JS = """() => {
+  document.querySelector('.wr-result')?.setAttribute('role', 'status');
+  const name = () => document.querySelector('.wr-drop button[aria-dropeffect]')
+      ?.setAttribute('aria-label', 'Drop File Here or Click to Upload a PDF');
+  name();
+  new MutationObserver(name).observe(document.body, { childList: true, subtree: true });
+}"""
+
+
 if __name__ == "__main__":
     build().launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", "7860")), theme=THEME, css=CSS,
-                   footer_links=["gradio"])
+                   footer_links=["gradio"], js=PAGE_JS)
