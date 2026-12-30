@@ -47,6 +47,12 @@ It is built for people who use screen readers such as NVDA. Every message it sho
 
 ---
 
+## See it in action
+
+[▶ Watch the Wayread teaser (MP4, 8.7 MB)](wayread-teaser-long.mp4)
+
+---
+
 ## How it works
 
 One LangGraph pipeline:
