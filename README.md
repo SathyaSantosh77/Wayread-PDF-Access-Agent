@@ -49,7 +49,7 @@ It is built for people who use screen readers such as NVDA. Every message it sho
 
 ## See it in action
 
-[▶ Watch the Wayread teaser (MP4, 8.7 MB)](wayread-teaser-long.mp4)
+https://github.com/user-attachments/assets/173354a1-b7eb-4cad-96de-b8ea876f0c8a
 
 ---
 
