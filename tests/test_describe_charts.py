@@ -591,6 +591,14 @@ def test_a_chart_with_no_data_gets_the_models_own_words_marked_as_not_checked(tm
     assert "agent:chart-ai-words-only" in ids(result) and "agent:chart-not-read" not in ids(result)
 
 
+def test_a_picture_that_is_not_a_chart_gets_the_models_own_words(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "other", "description": "Project timeline from draft policy to final deadline."}]
+    result = node.describe_charts(state_for(path))
+    assert alts(path) == ["AI description. Project timeline from draft policy to final deadline."]
+    assert "agent:chart-ai-words-only" in ids(result) and "agent:chart-type-unsupported" not in ids(result)
+
+
 def test_a_chart_with_no_data_and_no_usable_words_keeps_its_placeholder(tmp_path, ask):
     path = make_pdf(tmp_path / "a.pdf", [1], [1])
     ask.answers = [{"type": "bar", "categories": [], "values": [], "description": "About 25 percent."}]
@@ -664,4 +672,14 @@ def test_the_short_line_names_the_kind_and_the_title_or_axis():
     assert node._short_alt({"type": "line", "title": "Students."}) == "Line chart: Students. Details follow."
     assert node._short_alt({"type": "donut", "y_label": "Share"}) == "Pie chart: Share. Details follow."
     assert node._short_alt({"type": "bar", "x_label": "Mortgage to GDP rate"}) == "Bar chart: Mortgage to GDP rate. Details follow."
-    assert node._short_alt({"type": "radar"}) == "Chart. Details follow."
+    assert node._short_alt({"type": "radar"}) == "Picture. Details follow."
+    assert node._short_alt({"type": "other", "title": "Amended project timeline"}) == "Picture: Amended project timeline. Details follow."
+
+
+def test_a_picture_described_only_in_the_models_words_is_not_called_estimated(tmp_path, ask, monkeypatch):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])
+    ask.answers = [{"type": "other", "description": "Project timeline from draft policy to final deadline."}]
+    monkeypatch.setattr(node, "verify_chart", lambda image, data: dict(data, verified=False, verified_detail="0 of 4 values"))
+    result = node.describe_charts(state_for(path))
+    assert not any("estimated values" in note for note in result["notes"])
+    assert any(i["id"] == "agent:chart-ai-words-only" and "1 picture" in i["description"] for i in result["agent_issues"])

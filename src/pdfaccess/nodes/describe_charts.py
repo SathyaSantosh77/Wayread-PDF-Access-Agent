@@ -103,7 +103,7 @@ KINDS = {"bar": "Bar chart", "line": "Line chart", "pie": "Pie chart", "donut": 
 
 def _short_alt(data):
     """One line for the Figure itself: a screen reader says "graphic" before every line of a long alt."""
-    kind = KINDS.get(str(data.get("type", "")).lower(), "Chart")
+    kind = KINDS.get(str(data.get("type", "")).lower(), "Picture")      # a timeline or photo is not called a chart
     name = str(data.get("title") or data.get("y_label") or data.get("x_label") or "").strip().rstrip(".")
     return f"{kind}: {name}. Details follow." if name else f"{kind}. Details follow."
 
@@ -199,12 +199,13 @@ def describe_charts(state):
                     sentence = f"{overview} {DETAILS} {sentence}"
             except ValueError:
                 kind = str(data.get("type", "")).lower()
-                empty = kind in SUPPORTED_TYPES and _no_data(data)      # a chart, but the model read no values
+                empty = kind not in SUPPORTED_TYPES or _no_data(data)   # no writer for this kind, or a chart with no values
                 sentence = ai_description(data.get("description"), data.get("printed") or ()) if empty else None
                 if sentence is None:                     # no data and no usable words: the placeholder stays
                     (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
                     continue
                 ai_only.append(picture["page"])
+                data.pop("verified", None)               # only the model's words are written, so no values to call estimated
             shutil.copyfile(path, backup)
             copied = True
             if data.get("geometry"):
@@ -280,7 +281,7 @@ def describe_charts(state):
                              f"placeholder: {_pages(skipped_pages)}.", len(skipped_pages)))
     if ai_only:
         issues.append(_issue("agent:chart-ai-words-only",
-                             f"The model gave no data for {_n(len(ai_only), 'chart', 'charts')}, so "
+                             f"The model gave no data for {_n(len(ai_only), 'picture', 'pictures')}, so "
                              f"{'it has' if len(ai_only) == 1 else 'they have'} only its own short description, "
                              f"not checked against the picture. Pages: {_pages(ai_only)}.", len(ai_only)))
     if not_read:
