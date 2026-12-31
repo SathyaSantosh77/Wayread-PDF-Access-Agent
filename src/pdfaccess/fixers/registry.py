@@ -12,9 +12,11 @@ from .glyph_widths import fix_glyph_widths
 from .headings import fix_heading_levels
 from .links import add_link_descriptions, tag_untagged_links
 from .repeated_forms import copy_repeated_forms
-from .small_fixes import add_identity_cid_to_gid_map, fill_file_names, name_unnamed_layer_configs, remove_bad_charsets, show_layers
+from .small_fixes import (add_identity_cid_to_gid_map, fill_file_names, map_unknown_tag_types, name_unnamed_layer_configs,
+                          remove_bad_charsets, show_layers, wrap_list_item_bodies)
 from .tables import fix_overlapping_cells, fix_table_rows
 from .unicode_map import add_missing_unicode_maps
+from .untagged_artifacts import mark_untagged_as_artifacts
 
 # veraPDF rule id ("clause-test") -> (short name for the developer log, function)
 REGISTRY = {
@@ -36,6 +38,9 @@ REGISTRY = {
     "7.2-15": ("overlapping table cells", fix_overlapping_cells),
     "7.20-2": ("drawing blocks with tags drawn more than once", copy_repeated_forms),
     "7.1-2": ("tagged content inside an Artifact", lift_tagged_out_of_artifacts),
+    "7.1-3": ("shapes such as background boxes that were neither tagged nor marked as page decoration", mark_untagged_as_artifacts),
+    "7.1-5": ("tag types missing from the role map", map_unknown_tag_types),
+    "7.2-20": ("list items whose text was not inside a list body", wrap_list_item_bodies),
     "7.2-41": ("table rows of different widths", fix_table_rows),
     "7.2-42": ("table rows of different widths", fix_table_rows),
     "7.2-43": ("table rows of different widths", fix_table_rows),

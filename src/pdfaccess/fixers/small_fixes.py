@@ -1,4 +1,4 @@
-"""Five small fixers, each for a veraPDF rule that is a single missing or wrong entry.
+"""Seven small fixers, each for a veraPDF rule that is a single missing or wrong entry.
 
   7.10-1     An optional-content (layer) configuration has no name. We name it.
   7.10-2     A layer configuration has /AS, which makes a viewer switch layers by itself on printing or viewing. We
@@ -9,6 +9,10 @@
   7.21.4.2-1 A Type 1 font carries an optional /CharSet list that does not match the font. We delete the list.
   7.21.3.2-1 A TrueType CID font has no /CIDToGIDMap. The PDF standard says a missing map means "Identity", so we write
              that down.
+  7.1-5      A tag type that PDF 1.7 does not know (such as /Strong or /Em from PDF 2.0, which Chrome writes) has no
+             entry in the role map. We map it: the PDF 2.0 inline types to /Span, anything else to /Div.
+  7.2-20     A list item (/LI) holds tags other than its label (/Lbl) and body (/LBody), as Chrome writes them. We put
+             those tags, in their order, inside one new /LBody.
 
 All but the layer fixer only write down or remove something the standard treats as optional or defaulted, so they
 cannot change how the page looks. Showing a hidden layer can.
@@ -118,3 +122,65 @@ def show_layers(path):
             pdf.save(path)
     note = f"Hidden layers were turned on, so the page and the screen reader show them: {', '.join(hidden)}."
     return fixed, [note] if hidden else []
+
+
+# The standard tag types of PDF 1.7 (ISO 32000-1, 14.8.4): a type outside this list needs a role map entry
+STANDARD_TYPES = {
+    "Document", "Part", "Art", "Sect", "Div", "BlockQuote", "Caption", "TOC", "TOCI", "Index", "NonStruct", "Private",
+    "P", "H", "H1", "H2", "H3", "H4", "H5", "H6", "L", "LI", "Lbl", "LBody", "Table", "TR", "TH", "TD", "THead",
+    "TBody", "TFoot", "Span", "Quote", "Note", "Reference", "BibEntry", "Code", "Link", "Annot", "Ruby", "RB", "RT",
+    "RP", "Warichu", "WT", "WP", "Figure", "Formula", "Form"}
+INLINE_TYPES = {"Strong", "Em", "Sub"}                     # PDF 2.0 types that sit inside a line of text
+
+
+def map_unknown_tag_types(path):
+    """Add a role map entry for every tag type PDF 1.7 does not know. Returns how many types were mapped."""
+    from ..nodes.placeholders import _walk
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        tree = pdf.Root.get("/StructTreeRoot")
+        if tree is None:
+            return 0
+        role_map = tree.get("/RoleMap")
+        known = set(str(key)[1:] for key in role_map.keys()) if role_map is not None else set()
+        kinds = set()
+        _walk(tree, lambda elem: kinds.add(str(elem.S)[1:]), set())
+        unknown = sorted(kind for kind in kinds if kind not in STANDARD_TYPES and kind not in known)
+        if not unknown:
+            return 0
+        if role_map is None:
+            tree.RoleMap = role_map = pikepdf.Dictionary()
+        for kind in unknown:
+            role_map[pikepdf.Name("/" + kind)] = pikepdf.Name.Span if kind in INLINE_TYPES else pikepdf.Name.Div
+        pdf.save(path)
+    return len(unknown)
+
+
+def wrap_list_item_bodies(path):
+    """Put the tags of a list item that are not its label inside one /LBody. Returns how many items were fixed.
+    Content marked straight on the item (a number, not a tag) stays where it is: moving it would need the parent tree."""
+    from ..nodes.placeholders import _walk
+    fixed = 0
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        tree = pdf.Root.get("/StructTreeRoot")
+        if tree is None:
+            return 0
+        items = []
+        _walk(tree, lambda elem: items.append(elem) if str(elem.S) == "/LI" else None, set())
+        for item in items:
+            kids = item.get("/K")
+            kids = list(kids) if isinstance(kids, pikepdf.Array) else [kids]
+            loose = [kid for kid in kids if isinstance(kid, pikepdf.Dictionary) and "/S" in kid
+                     and str(kid.S) not in ("/Lbl", "/LBody")]
+            if not loose:
+                continue
+            body = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.LBody, P=item,
+                                                        K=pikepdf.Array(loose)))
+            for kid in loose:
+                kid.P = body
+            first = kids.index(loose[0])
+            item.K = pikepdf.Array([kid for kid in kids[:first] if kid not in loose] + [body]
+                                   + [kid for kid in kids[first:] if kid not in loose])
+            fixed += 1
+        if fixed:
+            pdf.save(path)
+    return fixed

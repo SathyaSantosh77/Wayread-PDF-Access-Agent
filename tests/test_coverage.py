@@ -52,7 +52,7 @@ def tagged_pdf(path, elements, pages=1, marked=True):
     (GOOD, ["7.3-1"], "fully"),                                   # only a missing alt: keep the tags, fill the gap
     (GOOD, ["7.4.2-1"], "partly"),
     (GOOD, ["7.5-1"], "partly"),
-    (GOOD, ["7.1-3"], "partly"),
+    (GOOD, ["7.1-3"], "fully"),                                   # unmarked boxes: marked as Artifacts, no re-tag
     (GOOD, [], "fully"),
     (GOOD, ["7.1-8", "5-1", "7.21.4.1-1"], "fully"),              # only metadata/font rules: fixed without re-tagging
 ])

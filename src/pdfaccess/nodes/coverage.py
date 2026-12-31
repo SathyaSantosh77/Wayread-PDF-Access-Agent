@@ -29,8 +29,9 @@ MIN_TAGS_PER_PAGE = 2
 MIN_PAGES_COVERED_RATIO = 0.9 
 
 
-# 7.3 (a figure with no alt text) is not here: it is a gap the keep path fills, not a reason to re-tag the file
-STRUCTURE_PREFIXES = ("7.1-3", "7.4", "7.5")
+# Not here, because the keep path fills them without re-tagging: 7.3 (a figure with no alt text) and 7.1-3 (content
+# left unmarked, such as background boxes; see fixers/untagged_artifacts.py)
+STRUCTURE_PREFIXES = ("7.4", "7.5")
 HEADING = re.compile(r"^/H([1-6]?)$")
 
 def is_tagged(pdf):
