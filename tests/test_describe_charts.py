@@ -703,7 +703,7 @@ def test_each_figure_to_review_gets_its_own_line(tmp_path, ask):
     ask.answers = [{"type": "other", "description": "Project timeline from draft policy to final deadline."},
                    {"type": "other"}]
     result = node.describe_charts(state_for(path))
-    assert result["review"] == [(1, None, None, "AI description to check"), (2, None, None, node.UNCHECKABLE)]
+    assert [(page, why) for page, *_, why in result["review"]] == [(1, "AI description to check"), (2, node.UNCHECKABLE)]
 
 
 def test_a_review_line_gives_the_printed_page_when_it_differs(tmp_path):
@@ -715,9 +715,9 @@ def test_a_review_line_gives_the_printed_page_when_it_differs(tmp_path):
         pdf.Root.PageLabels = pikepdf.Dictionary(Nums=pikepdf.Array([0, pikepdf.Dictionary(S=pikepdf.Name.r),
                                                                      2, pikepdf.Dictionary(S=pikepdf.Name.D)]))
         pdf.save(path)
-    assert node._where(path, [(2, 0, "x"), (5, 0, "y")]) == [(2, "ii", None, "x"), (5, "3", None, "y")]
+    assert [line[:2] for line in node._where(path, [(2, 0, "x"), (5, 0, "y")])] == [(2, "ii"), (5, "3")]
     plain = make_pdf(tmp_path / "plain.pdf", [1], [1])
-    assert node._where(plain, [(1, 0, "x")]) == [(1, None, None, "x")]
+    assert node._where(plain, [(1, 0, "x")])[0][:3] == (1, None, None)
 
 
 def test_a_review_line_names_the_last_heading_above_the_figure(tmp_path):
@@ -726,5 +726,13 @@ def test_a_review_line_names_the_last_heading_above_the_figure(tmp_path):
     path = make_text_pdf(tmp_path / "h.pdf", [(1, "H1", "Screen reader use"), (2, "P", "Intro"),
                                              (2, "H2", "Amended timeline")], pages=2)
     review = [(1, 10, "a"), (1, 300, "b"), (2, 20, "c"), (2, 300, "d")]
-    assert [heading for _, _, heading, _ in node._where(path, review)] == \
+    assert [line[2] for line in node._where(path, review)] == \
         ["", "Screen reader use", "Screen reader use", "Amended timeline"]
+
+
+def test_a_review_line_says_where_the_figure_sits_and_which_one_it_is(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", [1], [1])              # a letter page: 792 points high
+    two = [{"page": 1, "top": 100.0}, {"page": 1, "top": 500.0}]
+    assert [line[3:5] for line in node._where(path, [(1, 100.0, "x"), (1, 500.0, "y")], two)] == \
+        [("first", "near the top"), ("second", "in the middle")]
+    assert node._where(path, [(1, 700.0, "x")], two[:1])[0][3:5] == (None, "near the bottom")

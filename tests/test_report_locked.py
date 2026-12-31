@@ -43,9 +43,10 @@ def test_the_report_lists_each_figure_to_review(tmp_path):
     work.write_bytes(b"%PDF-1.4 fake")
     state = {"input_path": str(tmp_path / "a.pdf"), "working_pdf": str(work), "validated": True,
              "agent_issues": [{"id": "agent:chart-ai-words-only", "description": "The model gave no data. Pages: 2."}],
-             "review": [(2, None, None, "AI description to check"), (5, "3", "Amended timeline", "AI description to check"),
-                        (6, None, "", "AI description to check")]}
+             "review": [(2, None, None, None, "near the top", "AI description to check"),
+                        (5, "3", "Amended timeline", "second", "near the bottom", "AI description to check"),
+                        (6, None, "", None, "in the middle", "AI description to check")]}
     text = open(report_node.report(state)["output_report"], encoding="utf-8").read()
-    assert "  - Figure on page 2: AI description to check." in text
-    assert '  - Figure on page 5 (printed 3), under "Amended timeline": AI description to check.' in text
-    assert "  - Figure on page 6, before the first heading: AI description to check." in text
+    assert "  - Figure on page 2, near the top: AI description to check." in text
+    assert '  - Second figure on page 5 (printed 3), near the bottom, under "Amended timeline": AI description to check.' in text
+    assert "  - Figure on page 6, in the middle, before the first heading: AI description to check." in text

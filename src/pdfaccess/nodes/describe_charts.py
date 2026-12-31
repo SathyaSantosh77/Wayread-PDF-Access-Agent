@@ -101,6 +101,7 @@ def _page_text(path, page, cache):
 
 NOT_READ = "no description (the model's answer was unusable)"
 UNCHECKABLE = "no description (this kind of picture cannot be checked)"
+ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
 
 
 KINDS = {"bar": "Bar chart", "line": "Line chart", "pie": "Pie chart", "donut": "Pie chart", "scatter": "Scatter chart",
@@ -149,16 +150,20 @@ def _headings(path):
     return headings
 
 
-def _where(path, review):
-    """(page, top, why) -> (page, printed, heading, why) for the report.
+def _where(path, review, images=()):
+    """(page, top, why) -> (page, printed, heading, which, place, why) for the report.
     printed: the page number printed on the paper (from /PageLabels) when it differs from the viewer's page, else
              None. A cover and a contents page make viewer page 5 the printed 3.
     heading: the last heading above the figure, "" when the figure comes before the first heading, None when the
-             file has no headings at all."""
+             file has no headings at all.
+    which:   "second" when the page has more than one picture, else None.
+    place:   where on the page ("near the top", "in the middle", "near the bottom"). For "which" every picture counts, also ones that already have the
+             author's words, because the reader sees them all."""
     if not review:
         return []
     with pikepdf.open(path) as pdf:
         labels = {page: pdf.pages[page - 1].label for page, _, _ in review}
+        heights = {page: float(pdf.pages[page - 1].mediabox[3] - pdf.pages[page - 1].mediabox[1]) for page, _, _ in review}
     headings = _headings(path)
     lines = []
     for page, top, why in review:
@@ -166,7 +171,12 @@ def _where(path, review):
         heading = (above[-1] if above else "") if headings else None
         if heading and len(heading) > 60:
             heading = heading[:59].rstrip() + "\u2026"
-        lines.append((page, labels[page] if labels[page] != str(page) else None, heading, why))
+        on_page = [pic for pic in images if pic["page"] == page]
+        place = ("near the top" if top < heights[page] / 3 else
+                 "in the middle" if top < 2 * heights[page] / 3 else "near the bottom")
+        before = sum(1 for pic in on_page if pic["top"] < top - 1)
+        which = (ORDINALS[before] if before < len(ORDINALS) else f"number {before + 1}") if len(on_page) > 1 else None
+        lines.append((page, labels[page] if labels[page] != str(page) else None, heading, which, place, why))
     return lines
 
 
@@ -397,4 +407,4 @@ def describe_charts(state):
                          f"numbers printed on it; {_n(estimated, 'chart says', 'charts say')} its values are estimates.")
             notes.extend(notes_per_chart)
     return {"placeholders_pending": remaining, "agent_issues": issues, "notes": notes,
-            "charts_described": described, "failed_charts": failed_charts, "review": _where(path, sorted(review)), **validator}
+            "charts_described": described, "failed_charts": failed_charts, "review": _where(path, sorted(review), state.get("images", [])), **validator}
