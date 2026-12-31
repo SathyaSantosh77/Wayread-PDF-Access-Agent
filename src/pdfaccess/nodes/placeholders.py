@@ -91,7 +91,8 @@ def placeholders(state):
     if forms:
         issues.append({"id": "agent:form-field-labels", "source": "agent", "fixable": False, "count": forms,
                        "description": f"{_n(forms, 'form field is', 'form fields are')} labelled only 'Annotation', so a screen reader cannot say what to type."})
-    notes = [f"{_n(changed, 'unhelpful image label was', 'unhelpful image labels were')} replaced with an honest placeholder."] if changed else []
+    notes = [f"{_n(changed, 'missing or unhelpful image description was', 'missing or unhelpful image descriptions were')} "
+             "replaced with an honest placeholder."] if changed else []
     notes = added_notes + notes
     return {"placeholders_pending": pending, "agent_issues": issues, "notes": notes}
 
