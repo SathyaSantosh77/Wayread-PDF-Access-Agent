@@ -110,7 +110,7 @@ def test_summary_mentions_ai_descriptions_and_placeholders():
     lines, code = cli.summarize(state)
     text = " ".join(lines)
     assert code == 2
-    assert "2 chart descriptions were written by an AI model" in text
+    assert "2 picture descriptions were written by an AI model" in text
     assert "1 image still has a placeholder" in text
 
 

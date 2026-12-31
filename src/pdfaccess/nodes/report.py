@@ -49,7 +49,7 @@ def report(state):
     lines += ["", "Please check:"]
     lines += [f"- {state['language_note']}" if state.get("language_note") else "- Language: not set."]
     if state.get("charts_described"):
-        lines += ["- Some chart and table descriptions were produced by a local AI model from the picture's data. "
+        lines += ["- Some picture descriptions were written by a local AI model. "
                   "They are marked as AI-written inside the file, but a screen reader does not say so. "
                   "They may contain mistakes, so please check them."]
     if state.get("placeholders_pending"):

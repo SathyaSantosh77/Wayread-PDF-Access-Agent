@@ -87,7 +87,7 @@ def summarize(state):
              f"A plain-language report is saved as {state['output_report']}."]
     described = state.get("charts_described", 0)
     if described:
-        lines.append(f"{_n(described, 'chart description was', 'chart descriptions were')} written by an AI model "
+        lines.append(f"{_n(described, 'picture description was', 'picture descriptions were')} written by an AI model "
                      "and marked as AI-written inside the file (it is not read aloud). Please check them.")
     pending = state.get("placeholders_pending", 0)
     if pending:

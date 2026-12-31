@@ -336,8 +336,8 @@ def describe_charts(state):
     for page, why in layer_failed:
         notes.append(f"The table on page {page} is described in words, not as a real table ({why}).")
     if described:
-        notes.append(f"{_n(described, 'chart description was', 'chart descriptions were')} written by a local AI model "
-                     "from the chart's data. " + ("It is" if described == 1 else "They are")
+        notes.append(f"{_n(described, 'picture description was', 'picture descriptions were')} written by a local AI model "
+                     "from the picture. " + ("It is" if described == 1 else "They are")
                      + " marked as AI-written inside the file, but that is not read aloud.")
         if checked[True] or checked[False] or checked[None]:
             estimated = len(checked[False]) + len(checked[None])
