@@ -736,3 +736,17 @@ def test_a_review_line_says_where_the_figure_sits_and_which_one_it_is(tmp_path):
     assert [line[3:5] for line in node._where(path, [(1, 100.0, "x"), (1, 500.0, "y")], two)] == \
         [("first", "near the top"), ("second", "in the middle")]
     assert node._where(path, [(1, 700.0, "x")], two[:1])[0][3:5] == (None, "near the bottom")
+
+
+def test_two_timelines_on_one_page_only_the_one_without_words_is_flagged(tmp_path, ask):
+    # Sega's case: on one page, the author described timeline A but not timeline B (the revised deadline)
+    from test_carry_over import make_pdf as make_marked_pdf, alts as marked_alts
+    words = "Original timeline: draft policy in March, final deadline in December 2026."
+    path = make_marked_pdf(tmp_path / "a.pdf", [(1, (80, 480, 450, 160), words, "Figure"),
+                                                (1, (80, 250, 450, 160), PLACEHOLDER.format(1), "Figure")])
+    ask.answers = [{"type": "other", "title": "Revised deadline", "description": "Revised timeline ending with the new deadline."}]
+    result = node.describe_charts(state_for(path))
+    assert marked_alts(path)[0] == words                                   # the author's words, untouched
+    assert "Revised" in marked_alts(path)[1]                               # B is described, not left as a placeholder
+    [(page, _, _, which, _, why)] = result["review"]                      # one line, for the second timeline
+    assert (page, which, why) == (1, "second", "AI description to check")
