@@ -291,8 +291,8 @@ def describe_charts(state):
                                          "a placeholder instead of a real description.", remaining))
     if unavailable is not None:
         issues.append(_issue("agent:chart-model-unavailable",
-                             f"Chart descriptions were not written. {unavailable}", len(pairs)))
-        notes.append("Chart descriptions were skipped because the vision model could not be used.")
+                             f"Picture descriptions were not written. {unavailable}", len(pairs)))
+        notes.append("Picture descriptions were skipped because the vision model could not be used.")
     for page in skipped_pages:                                       # why each page was skipped, for the developer
         here = [figure for figure in figures if figure["page"] == page]
         pictures = _n(sum(1 for pic in images if pic["page"] == page), "picture", "pictures")

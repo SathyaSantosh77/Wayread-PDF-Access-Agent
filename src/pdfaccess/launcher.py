@@ -79,7 +79,7 @@ def ollama_models(host="http://localhost:11434", timeout=3):
 
 
 def model_ready(model=DEFAULT_MODEL, host="http://localhost:11434"):
-    """True when Ollama is running and the model is installed, so chart descriptions can be written."""
+    """True when Ollama is running and the model is installed, so picture descriptions can be written."""
     models = ollama_models(host)
     if models is None:
         return False
@@ -131,7 +131,7 @@ def setup_report(model=DEFAULT_MODEL, host="http://localhost:11434"):
                        "Install it, or set TESSERACT_CMD to the full path of tesseract.exe."))
     models = ollama_models(host)
     if models is None:
-        items.append((False, "Ollama is not running, so chart descriptions will be skipped. This is optional. "
+        items.append((False, "Ollama is not running, so picture descriptions will be skipped. This is optional. "
                              "Install Ollama and start it to get them."))
     elif not any(name == model or name.split(":")[0] == model.split(":")[0] and ":" not in model for name in models):
         items.append((False, f"Ollama is running, but the model {model} is not installed. Run: ollama pull {model}"))

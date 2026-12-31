@@ -359,7 +359,7 @@ class MainFrame(wx.Frame):
 
     def on_about(self, event):
         wx.MessageBox(f"{TITLE}, version {__version__}\n\n{TAGLINE}\n\n"
-                      "It adds headings, tables, reading order, a language and chart descriptions to a PDF, "
+                      "It adds headings, tables, reading order, a language and picture descriptions to a PDF, "
                       "so a screen reader can read it. It is free and open source.\n\n"
                       "Chart and table descriptions written by the AI model are marked "
                       "\"AI-written\" inside the file, but a screen reader does not say so. Please check them.", "About", wx.OK | wx.ICON_INFORMATION, self)

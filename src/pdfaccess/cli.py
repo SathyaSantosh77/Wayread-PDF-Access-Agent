@@ -112,7 +112,7 @@ def _build_parser():
     fix.add_argument("--out-dir", help="where to save the copy (default: next to the original)")
     fix.add_argument("--lang", help="document language, for example en-US or fr (default: detect)")
     fix.add_argument("--max-attempts", type=int, default=3)
-    fix.add_argument("--no-describe", action="store_true", help="skip the AI chart descriptions (no Ollama needed)")
+    fix.add_argument("--no-describe", action="store_true", help="skip the AI picture descriptions (no Ollama needed)")
     fix.add_argument("--model", help=f"vision model name in Ollama (default: {DEFAULT_MODEL})")
     fix.add_argument("--host", help="where Ollama listens (default: http://localhost:11434)")
     fix.add_argument("--message-box", action="store_true", help="show the result in a message box (used by the right-click item)")
