@@ -117,8 +117,9 @@ def setup_report(model=DEFAULT_MODEL, host="http://localhost:11434"):
                                  "'Add to PATH', then open a new terminal."))
         else:
             items.append((True, "Java is installed."))
-    vera = os.environ.get("VERAPDF_CLASSPATH") or shutil.which("verapdf")
-    items.append((bool(vera), "veraPDF, the checker, is installed." if vera
+    from .nodes.validate import _command as vera_command
+    vera = vera_command()
+    items.append((bool(vera), f"veraPDF, the checker, is installed ({vera[-1] if len(vera) == 1 else 'from VERAPDF_CLASSPATH'})." if vera
                   else "veraPDF is missing, so files can be repaired but not checked. See the README."))
     from .nodes.ocr import _command as ocr_command          # the packaged program carries its own OCRmyPDF
     ocr = ocr_command()

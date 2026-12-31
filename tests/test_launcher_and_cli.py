@@ -72,6 +72,8 @@ def test_setup_report_says_what_is_missing(monkeypatch):
     from pdfaccess import table_grid
     monkeypatch.setattr(launcher.shutil, "which", lambda name: None)
     monkeypatch.setattr(table_grid, "find_tesseract", lambda: None)      # a real install in Program Files must not count
+    from pdfaccess.nodes import validate
+    monkeypatch.setattr(validate, "VERAPDF_FOLDERS", [])                 # nor a real veraPDF in its install folder
     monkeypatch.delenv("VERAPDF_CLASSPATH", raising=False)
     monkeypatch.setattr(launcher, "ollama_models", lambda host: None)
     items = launcher.setup_report()

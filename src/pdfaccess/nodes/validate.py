@@ -1,9 +1,10 @@
 """Node: check the file with veraPDF (free) against the PDF/UA-1 accessibility standard.
 
-Find veraPDF in one of two ways:
+Find veraPDF in one of three ways:
+  * the environment variable VERAPDF_CLASSPATH pointing at the veraPDF jars, e.g. "/path/to/lib/*",
   * a `verapdf` command on the PATH (the official installer provides it), or
-  * the environment variable VERAPDF_CLASSPATH pointing at the veraPDF jars, e.g. "/path/to/lib/*".
-If neither exists the step is skipped and the report says the file was not checked.
+  * one of the folders the installer usually puts it in (VERAPDF_FOLDERS), for when it is not on the PATH.
+If none exists the step is skipped and the report says the file was not checked.
 """
 import json
 import os
@@ -34,12 +35,21 @@ PLAIN = {
 }
 
 
+# Where the veraPDF installer usually puts it (it was at E:\VeraPDF but not on the PATH, and was reported missing)
+VERAPDF_FOLDERS = [r"C:\Program Files\veraPDF", os.path.expandvars(r"%LOCALAPPDATA%\veraPDF"),
+                   os.path.expanduser("~/verapdf")] + [f"{letter}:\\VeraPDF" for letter in "CDEFGH"]
+
+
 def _command():
     cp = os.environ.get("VERAPDF_CLASSPATH")
     if cp:
         return ["java", "-cp", cp, "org.verapdf.apps.GreenfieldCliWrapper"]
     exe = shutil.which("verapdf")
-    return [exe] if exe else None
+    if exe:
+        return [exe]
+    name = "verapdf.bat" if os.name == "nt" else "verapdf"
+    found = next((os.path.join(folder, name) for folder in VERAPDF_FOLDERS if os.path.isfile(os.path.join(folder, name))), None)
+    return [found] if found else None
 
 
 def parse_result(raw_json):
