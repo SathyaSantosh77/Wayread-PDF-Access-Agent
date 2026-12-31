@@ -11,6 +11,8 @@ import os
 import re
 import shutil
 
+import pikepdf
+
 from ..chart_check import verify_chart
 from ..chart_model import UNLOAD_EVERY, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data, unload_model
 from ..describe import _already_on_the_page, ai_description, describe, short_description
@@ -125,6 +127,16 @@ def _keep_ids(path, figure, pairs, write, *args, **options):
             for _picture, other in pairs:
                 other["objgen"] = moved.get(other["objgen"], other["objgen"])
     return done, why
+
+
+def _with_printed_pages(path, review):
+    """(page, why) -> (page, printed, why): printed is the page number printed on the paper (from /PageLabels) when
+    it differs from the viewer's page, else None. A cover and a contents page make viewer page 5 the printed 3."""
+    if not review:
+        return []
+    with pikepdf.open(path) as pdf:
+        labels = {page: pdf.pages[page - 1].label for page, _ in review}
+    return [(page, labels[page] if labels[page] != str(page) else None, why) for page, why in review]
 
 
 def describe_charts(state):
@@ -354,4 +366,4 @@ def describe_charts(state):
                          f"numbers printed on it; {_n(estimated, 'chart says', 'charts say')} its values are estimates.")
             notes.extend(notes_per_chart)
     return {"placeholders_pending": remaining, "agent_issues": issues, "notes": notes,
-            "charts_described": described, "failed_charts": failed_charts, "review": sorted(review), **validator}
+            "charts_described": described, "failed_charts": failed_charts, "review": _with_printed_pages(path, sorted(review)), **validator}

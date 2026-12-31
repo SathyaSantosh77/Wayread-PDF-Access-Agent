@@ -46,7 +46,8 @@ def report(state):
     lines += ["", "What still needs a person:"]
     todo = [f"- {i['description']}" for i in leftovers]
     lines += todo or ["- Nothing was found."]
-    lines += [f"  - Figure on page {page}: {why}." for page, why in state.get("review", [])]
+    lines += [f"  - Figure on page {page}" + (f" (printed {printed})" if printed else "") + f": {why}."
+              for page, printed, why in state.get("review", [])]
     lines += ["", "Please check:"]
     lines += [f"- {state['language_note']}" if state.get("language_note") else "- Language: not set."]
     if state.get("charts_described"):

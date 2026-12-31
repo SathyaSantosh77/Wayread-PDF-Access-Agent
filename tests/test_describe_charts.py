@@ -703,4 +703,18 @@ def test_each_figure_to_review_gets_its_own_line(tmp_path, ask):
     ask.answers = [{"type": "other", "description": "Project timeline from draft policy to final deadline."},
                    {"type": "other"}]
     result = node.describe_charts(state_for(path))
-    assert result["review"] == [(1, "AI description to check"), (2, node.UNCHECKABLE)]
+    assert result["review"] == [(1, None, "AI description to check"), (2, None, node.UNCHECKABLE)]
+
+
+def test_a_review_line_gives_the_printed_page_when_it_differs(tmp_path):
+    # a cover and a contents page (i, ii), then the pages are printed 1, 2, 3
+    path = str(tmp_path / "labels.pdf")
+    with pikepdf.new() as pdf:
+        for _ in range(5):
+            pdf.add_blank_page()
+        pdf.Root.PageLabels = pikepdf.Dictionary(Nums=pikepdf.Array([0, pikepdf.Dictionary(S=pikepdf.Name.r),
+                                                                     2, pikepdf.Dictionary(S=pikepdf.Name.D)]))
+        pdf.save(path)
+    assert node._with_printed_pages(path, [(2, "x"), (5, "y")]) == [(2, "ii", "x"), (5, "3", "y")]
+    plain = make_pdf(tmp_path / "plain.pdf", [1], [1])
+    assert node._with_printed_pages(plain, [(1, "x")]) == [(1, None, "x")]
