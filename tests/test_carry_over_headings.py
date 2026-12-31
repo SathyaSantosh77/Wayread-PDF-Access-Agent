@@ -96,3 +96,23 @@ def test_errors_never_raise_and_are_reported(tmp_path):
     notes = co.carry_over({"input_path": original, "working_pdf": str(broken)})["notes"]
     assert notes[1].startswith("Heading levels from the original could not be carried over")
     assert broken.read_bytes() == b"not a pdf"
+
+
+# ---------------------------------------------------------------- read_headings
+
+def test_read_headings_gives_level_words_and_page_in_reading_order(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", [(1, "H1", "Title"), (1, "P", "Intro"), (1, "H2", "Part One"), (2, "H3", "Detail")],
+                    pages=2)
+    headings = co.read_headings(path)
+    assert [(h["level"], h["text"], h["page"]) for h in headings] == [(1, "Title", 1), (2, "Part One", 1), (3, "Detail", 2)]
+    assert headings[0]["top"] < headings[1]["top"]                       # top is measured from the top of the page
+
+
+def test_read_headings_counts_a_plain_h_as_level_1_and_keeps_capitals(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", [(1, "H", "WCAG Rules")])
+    assert [(h["level"], h["text"]) for h in co.read_headings(path)] == [(1, "WCAG Rules")]
+
+
+def test_read_headings_is_empty_when_the_file_has_no_headings(tmp_path):
+    path = make_pdf(tmp_path / "a.pdf", [(1, "P", "Only a paragraph")])
+    assert co.read_headings(path) == []

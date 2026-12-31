@@ -132,22 +132,9 @@ def _keep_ids(path, figure, pairs, write, *args, **options):
 
 def _headings(path):
     """Every heading tag in reading order as (page, top, text), top measured from the top of the page."""
-    import pdfplumber
-    from .carry_over import _text_tags
-    with pikepdf.open(path) as pdf:
-        tags = [tag for tag in _text_tags(pdf) if re.fullmatch(r"/H\d?", tag["kind"]) and tag["marks"]]
-    headings = []
-    with pdfplumber.open(path) as pdf:
-        for tag in tags:
-            page = tag["marks"][0][0]
-            if not page:
-                continue
-            mcids = {mcid for number, mcid in tag["marks"] if number == page}
-            chars = [c for c in pdf.pages[page - 1].chars if c.get("mcid") in mcids]
-            text = " ".join("".join(c["text"] for c in chars).split())
-            if text:
-                headings.append((page, min(c["top"] for c in chars), text))
-    return headings
+    from .carry_over import read_headings
+    headings = read_headings(path)
+    return [(h["page"], h["top"], h["text"]) for h in headings]   
 
 
 def _where(path, review, images=()):

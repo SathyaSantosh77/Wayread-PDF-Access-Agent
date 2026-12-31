@@ -220,6 +220,27 @@ def _text_tags(pdf):
         walk(tree.get("/K"), None)
     return tags
 
+def read_headings(path):
+    """Every heading in reading order: [{"level", "text", "page", "top"}]"""
+    with pikepdf.open(path) as pdf:
+        tags = [tag for tag in _text_tags(pdf) if re.fullmatch(r"/H\d?", tag["kind"]) and tag["marks"]]
+    headings = []
+    with pdfplumber.open(path) as pdf:
+        for tag in tags:
+            pages = {mark[0] for mark in tag["marks"]}
+            if len(pages) != 1 or None in pages:
+                continue
+            page_number = pages.pop()
+            mcids = set(mark[1] for mark in tag["marks"] if mark[0] == page_number)
+            chars = [char for char in pdf.pages[page_number - 1].chars if char.get("mcid") in mcids]
+            text = " ".join("".join(c["text"] for c in chars).split())
+            if not text:
+                continue
+            top = min((char["top"] for char in chars), default=None)
+            level = int(tag["kind"][2]) if len(tag["kind"]) > 2 else 1
+            headings.append({"level": level, "text": text, "page": page_number, "top": top})
+    return headings
+
 
 def read_text_tags(path):
     """Tags that hold text, with their page and normalised text: [{"objgen", "kind", "page", "text"}].
