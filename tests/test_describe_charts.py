@@ -683,3 +683,16 @@ def test_a_picture_described_only_in_the_models_words_is_not_called_estimated(tm
     result = node.describe_charts(state_for(path))
     assert not any("estimated values" in note for note in result["notes"])
     assert any(i["id"] == "agent:chart-ai-words-only" and "1 picture" in i["description"] for i in result["agent_issues"])
+
+
+def test_a_picture_that_already_has_a_real_description_does_not_skip_its_page(tmp_path, ask):
+    # page 1: the author's chart (real alt) and a picture still waiting (placeholder), each in its own Figure
+    from test_carry_over import make_pdf as make_marked_pdf, alts as marked_alts
+    path = make_marked_pdf(tmp_path / "a.pdf", [(1, (100, 500, 200, 120), "Bar chart of students by year.", "Figure"),
+                                                (1, (100, 150, 200, 120), PLACEHOLDER.format(1), "Figure")])
+    ask.answers = [BAR]
+    result = node.describe_charts(state_for(path))
+    assert marked_alts(path)[0] == "Bar chart of students by year."       # the author's words, untouched
+    assert marked_alts(path)[1] != PLACEHOLDER.format(1)                  # the waiting one got described
+    assert "agent:chart-pages-skipped" not in ids(result)
+    assert not any(note.startswith("Matching skipped page") for note in result["notes"])

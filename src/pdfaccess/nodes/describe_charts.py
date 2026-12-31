@@ -15,11 +15,11 @@ from ..chart_check import verify_chart
 from ..chart_model import UNLOAD_EVERY, BadModelAnswer, ModelTimeout, ModelUnavailable, ask_chart_data, unload_model
 from ..describe import _already_on_the_page, ai_description, describe, short_description
 from ..errors_db import ErrorsDB
-from ..matching import match_pictures
+from ..matching import match_pictures, _inside
 from ..pdf_images import crop_image
 from ..table_grid import read_table
 from ..table_layer import add_description_layer, add_table_layer
-from .carry_over import read_figures
+from .carry_over import read_figures, has_real_alt
 from .placeholders import placeholder_figures, set_figure_description
 from .validate import validate
 
@@ -134,6 +134,9 @@ def describe_charts(state):
     for figure in figures:
         if known.get(figure["objgen"], {}).get("marked"):            # where its pictures are; None for a drawing
             figure["rect"] = known[figure["objgen"]]["rect"]
+    waiting = {figure["objgen"] for figure in figures}
+    done = [figure for figure in known.values() if figure["objgen"] not in waiting and figure["rect"] and has_real_alt(figure["alt"])]
+    images = [pic for pic in images if not any(pic["page"] == figure["page"] and _inside(pic, figure["rect"]) for figure in done)]
     pairs, skipped_pages = match_pictures(images, figures)
 
     options = {}
