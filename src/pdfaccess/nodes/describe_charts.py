@@ -129,14 +129,45 @@ def _keep_ids(path, figure, pairs, write, *args, **options):
     return done, why
 
 
-def _with_printed_pages(path, review):
-    """(page, why) -> (page, printed, why): printed is the page number printed on the paper (from /PageLabels) when
-    it differs from the viewer's page, else None. A cover and a contents page make viewer page 5 the printed 3."""
+def _headings(path):
+    """Every heading tag in reading order as (page, top, text), top measured from the top of the page."""
+    import pdfplumber
+    from .carry_over import _text_tags
+    with pikepdf.open(path) as pdf:
+        tags = [tag for tag in _text_tags(pdf) if re.fullmatch(r"/H\d?", tag["kind"]) and tag["marks"]]
+    headings = []
+    with pdfplumber.open(path) as pdf:
+        for tag in tags:
+            page = tag["marks"][0][0]
+            if not page:
+                continue
+            mcids = {mcid for number, mcid in tag["marks"] if number == page}
+            chars = [c for c in pdf.pages[page - 1].chars if c.get("mcid") in mcids]
+            text = " ".join("".join(c["text"] for c in chars).split())
+            if text:
+                headings.append((page, min(c["top"] for c in chars), text))
+    return headings
+
+
+def _where(path, review):
+    """(page, top, why) -> (page, printed, heading, why) for the report.
+    printed: the page number printed on the paper (from /PageLabels) when it differs from the viewer's page, else
+             None. A cover and a contents page make viewer page 5 the printed 3.
+    heading: the last heading above the figure, "" when the figure comes before the first heading, None when the
+             file has no headings at all."""
     if not review:
         return []
     with pikepdf.open(path) as pdf:
-        labels = {page: pdf.pages[page - 1].label for page, _ in review}
-    return [(page, labels[page] if labels[page] != str(page) else None, why) for page, why in review]
+        labels = {page: pdf.pages[page - 1].label for page, _, _ in review}
+    headings = _headings(path)
+    lines = []
+    for page, top, why in review:
+        above = [text for h_page, h_top, text in headings if (h_page, h_top) < (page, top)]
+        heading = (above[-1] if above else "") if headings else None
+        if heading and len(heading) > 60:
+            heading = heading[:59].rstrip() + "\u2026"
+        lines.append((page, labels[page] if labels[page] != str(page) else None, heading, why))
+    return lines
 
 
 def describe_charts(state):
@@ -223,10 +254,10 @@ def describe_charts(state):
                 sentence = ai_description(data.get("description"), data.get("printed") or ()) if empty else None
                 if sentence is None:                     # no data and no usable words: the placeholder stays
                     (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
-                    review.append((picture["page"], NOT_READ if kind in SUPPORTED_TYPES else UNCHECKABLE))
+                    review.append((picture["page"], picture.get("top", 0), NOT_READ if kind in SUPPORTED_TYPES else UNCHECKABLE))
                     continue
                 ai_only.append(picture["page"])
-                review.append((picture["page"], "AI description to check"))
+                review.append((picture["page"], picture.get("top", 0), "AI description to check"))
                 data.pop("verified", None)               # only the model's words are written, so no values to call estimated
             shutil.copyfile(path, backup)
             copied = True
@@ -258,7 +289,7 @@ def describe_charts(state):
         except ModelTimeout:
             # the model is there but too slow on this picture: keep its placeholder and try the next one
             timed_out.append((picture["page"], _error_id(state.get("errors_db"), STEP_MODEL, "ModelTimeout")))
-            review.append((picture["page"], "no description (the model took too long)"))
+            review.append((picture["page"], picture.get("top", 0), "no description (the model took too long)"))
             timeouts_in_a_row += 1
             if timeouts_in_a_row == 2:
                 unavailable = ModelUnavailable("The model did not answer two pictures in a row, so the rest were skipped.")
@@ -266,7 +297,7 @@ def describe_charts(state):
             continue
         except BadModelAnswer:
             not_read.append(picture["page"])
-            review.append((picture["page"], NOT_READ))
+            review.append((picture["page"], picture.get("top", 0), NOT_READ))
             continue
         except Exception as error:
             # Anything else that goes wrong for this picture (any of the six steps): keep its placeholder,
@@ -366,4 +397,4 @@ def describe_charts(state):
                          f"numbers printed on it; {_n(estimated, 'chart says', 'charts say')} its values are estimates.")
             notes.extend(notes_per_chart)
     return {"placeholders_pending": remaining, "agent_issues": issues, "notes": notes,
-            "charts_described": described, "failed_charts": failed_charts, "review": _with_printed_pages(path, sorted(review)), **validator}
+            "charts_described": described, "failed_charts": failed_charts, "review": _where(path, sorted(review)), **validator}
