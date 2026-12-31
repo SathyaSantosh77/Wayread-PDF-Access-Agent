@@ -49,7 +49,7 @@ def tagged_pdf(path, elements, pages=1, marked=True):
     (dict(GOOD, tag_count=3), [], "badly"),                       # 1 tag per page: sparse
     (dict(GOOD, pages_with_tags=1), [], "badly"),                 # only 1 of 3 pages has tags
     (GOOD, None, "partly"),                                       # veraPDF could not check it
-    (GOOD, ["7.3-1"], "partly"),
+    (GOOD, ["7.3-1"], "fully"),                                   # only a missing alt: keep the tags, fill the gap
     (GOOD, ["7.4.2-1"], "partly"),
     (GOOD, ["7.5-1"], "partly"),
     (GOOD, ["7.1-3"], "partly"),
