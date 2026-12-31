@@ -696,3 +696,11 @@ def test_a_picture_that_already_has_a_real_description_does_not_skip_its_page(tm
     assert marked_alts(path)[1] != PLACEHOLDER.format(1)                  # the waiting one got described
     assert "agent:chart-pages-skipped" not in ids(result)
     assert not any(note.startswith("Matching skipped page") for note in result["notes"])
+
+
+def test_each_figure_to_review_gets_its_own_line(tmp_path, ask):
+    path = make_pdf(tmp_path / "a.pdf", [1, 1], [1, 2])
+    ask.answers = [{"type": "other", "description": "Project timeline from draft policy to final deadline."},
+                   {"type": "other"}]
+    result = node.describe_charts(state_for(path))
+    assert result["review"] == [(1, "AI description to check"), (2, node.UNCHECKABLE)]

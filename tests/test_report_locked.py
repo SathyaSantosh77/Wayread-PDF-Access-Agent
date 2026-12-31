@@ -35,3 +35,14 @@ def test_a_name_that_is_never_free_still_raises(tmp_path, monkeypatch):
     monkeypatch.setattr(report_node.shutil, "copyfile", always_locked)
     with pytest.raises(PermissionError):
         report_node.report({"input_path": str(tmp_path / "a.pdf"), "working_pdf": str(work)})
+
+
+def test_the_report_lists_each_figure_to_review(tmp_path):
+    from pdfaccess.nodes import report as report_node
+    work = tmp_path / "w.pdf"
+    work.write_bytes(b"%PDF-1.4 fake")
+    state = {"input_path": str(tmp_path / "a.pdf"), "working_pdf": str(work), "validated": True,
+             "agent_issues": [{"id": "agent:chart-ai-words-only", "description": "The model gave no data. Pages: 2."}],
+             "review": [(2, "AI description to check")]}
+    text = open(report_node.report(state)["output_report"], encoding="utf-8").read()
+    assert "  - Figure on page 2: AI description to check." in text

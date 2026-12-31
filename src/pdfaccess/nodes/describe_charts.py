@@ -97,6 +97,10 @@ def _page_text(path, page, cache):
     return cache[page]
 
 
+NOT_READ = "no description (the model's answer was unusable)"
+UNCHECKABLE = "no description (this kind of picture cannot be checked)"
+
+
 KINDS = {"bar": "Bar chart", "line": "Line chart", "pie": "Pie chart", "donut": "Pie chart", "scatter": "Scatter chart",
          "table": "Table"}
 
@@ -146,6 +150,7 @@ def describe_charts(state):
         options["host"] = state["ollama_host"]
 
     described = 0
+    review = []                                      # (page, why) for each figure a person should look at
     texts = {}                                       # page number -> its real text, read only when needed
     not_read, unsupported, ai_only = [], [], []         # ai_only: no data, so only the model's own words
     table_unclear = []                               # (page, reason): a table we refused to describe
@@ -206,8 +211,10 @@ def describe_charts(state):
                 sentence = ai_description(data.get("description"), data.get("printed") or ()) if empty else None
                 if sentence is None:                     # no data and no usable words: the placeholder stays
                     (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
+                    review.append((picture["page"], NOT_READ if kind in SUPPORTED_TYPES else UNCHECKABLE))
                     continue
                 ai_only.append(picture["page"])
+                review.append((picture["page"], "AI description to check"))
                 data.pop("verified", None)               # only the model's words are written, so no values to call estimated
             shutil.copyfile(path, backup)
             copied = True
@@ -239,6 +246,7 @@ def describe_charts(state):
         except ModelTimeout:
             # the model is there but too slow on this picture: keep its placeholder and try the next one
             timed_out.append((picture["page"], _error_id(state.get("errors_db"), STEP_MODEL, "ModelTimeout")))
+            review.append((picture["page"], "no description (the model took too long)"))
             timeouts_in_a_row += 1
             if timeouts_in_a_row == 2:
                 unavailable = ModelUnavailable("The model did not answer two pictures in a row, so the rest were skipped.")
@@ -246,6 +254,7 @@ def describe_charts(state):
             continue
         except BadModelAnswer:
             not_read.append(picture["page"])
+            review.append((picture["page"], NOT_READ))
             continue
         except Exception as error:
             # Anything else that goes wrong for this picture (any of the six steps): keep its placeholder,
@@ -345,4 +354,4 @@ def describe_charts(state):
                          f"numbers printed on it; {_n(estimated, 'chart says', 'charts say')} its values are estimates.")
             notes.extend(notes_per_chart)
     return {"placeholders_pending": remaining, "agent_issues": issues, "notes": notes,
-            "charts_described": described, "failed_charts": failed_charts, **validator}
+            "charts_described": described, "failed_charts": failed_charts, "review": sorted(review), **validator}
