@@ -233,3 +233,43 @@ def test_a_field_with_a_real_description_gets_it_on_its_annotation_tag_too(tmp_p
         form = pikepdf.NumberTree(pdf.Root.StructTreeRoot.ParentTree)[int(widget.StructParent)]
         assert str(widget.TU) == "Postal code" and str(form.Alt) == "Postal code"
     assert tag_form_fields(path) == (0, [])
+
+
+def _with_captions(path, captions):
+    """Give each widget a /MK /CA caption (None: no /MK at all)."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        for widget, caption in zip(pdf.pages[0].Annots, captions):
+            if caption is not None:
+                widget.MK = pikepdf.Dictionary(CA=pikepdf.String(caption))
+        pdf.save(path)
+    return path
+
+
+def test_a_push_button_is_named_by_its_own_caption(tmp_path):
+    path = _with_captions(_pdf(tmp_path, [([300, 400, 360, 420], 65536, None), ([300, 300, 360, 320], 65536, "Print form")]),
+                          ["Submit", "Print"])
+    tag_form_fields(path)
+    with pikepdf.open(path) as pdf:
+        assert [str(w.get("/TU", "")) for w in pdf.pages[0].Annots] == ["Submit", "Print form"]   # a TU it had is kept
+
+
+def test_a_caption_without_two_letters_in_a_row_is_not_a_name(tmp_path):
+    fields = [([300, 400 - 40 * i, 360, 420 - 40 * i], 65536, None) for i in range(4)]
+    path = _with_captions(_pdf(tmp_path, fields), [">>", "1", "X", None])
+    fixed, notes = tag_form_fields(path)
+    assert "4 form field(s) have no description" in notes[0]
+    with pikepdf.open(path) as pdf:
+        assert ["/TU" in w for w in pdf.pages[0].Annots] == [False] * 4
+
+
+def test_a_check_box_tick_character_is_never_taken_as_its_name(tmp_path):
+    path = _with_captions(_buttons(tmp_path, [], [([80, 700, 92, 712], "/Btn", 0)]), ["4"])
+    tag_form_fields(path)
+    assert _descriptions(path) == [""]
+
+
+def test_the_animate_names_still_win_over_a_caption(tmp_path):
+    path = _with_captions(_pdf(tmp_path, [([300, 400, 315, 415], 65536, None)], names=["0.PlayRight"]), ["|>"])
+    tag_form_fields(path)
+    with pikepdf.open(path) as pdf:
+        assert str(pdf.pages[0].Annots[0].TU) == "Play"

@@ -147,6 +147,14 @@ def _field_type(field):
     return None
 
 
+def _caption(annot):
+    """The words printed on a push button (its /MK /CA caption, e.g. "Submit"), when they hold two letters in a row
+    (so not ">>", "1" or "X"); else None. Only for push buttons: on a check box /CA is the tick character."""
+    look = annot.get("/MK")
+    caption = str(look.get("/CA", "")).strip() if isinstance(look, pikepdf.Dictionary) else ""
+    return caption if re.search(r"[^\W\d_]{2}", caption) else None
+
+
 def _name(field, annot, tag, words):
     """Give the field its description (TU), and put the same words in place of the tagger's "Annotation" on its
     Form tag (Alt) and widget (Contents), so a screen reader says the real name wherever it looks."""
@@ -193,7 +201,7 @@ def tag_form_fields(path):
                 checkbox = field_type == "/Btn" and not ff & 65536 and not ff & 32768
                 radio = field_type == "/Btn" and bool(ff & 32768)
                 if not described and pushbutton:
-                    word = _animate_word(str(field.get("/T", "")))
+                    word = _animate_word(str(field.get("/T", ""))) or _caption(annot)
                     if word:
                         _name(field, annot, tag, word)
                         named += 1
