@@ -48,4 +48,5 @@ class AgentState(TypedDict, total=False):
     images: list                 # pictures found per page, with positions
     failed_charts: list          # (page, step, error type, description): pictures that hit an unexpected error
     charts_described: int        # how many descriptions the model-based step wrote
+    checks: list                 # plain sentences from the report-only checks (review_checks.py), for "Please check"
     review: list                 # (page, printed page or None, heading above, which picture, place on the page, why) for each figure a person should look at, for the report

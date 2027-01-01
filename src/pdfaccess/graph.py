@@ -18,6 +18,7 @@ from .nodes.describe_charts import describe_charts
 from .nodes.inspect_pdf import inspect_pdf
 from .nodes.ocr import ocr
 from .nodes.report import report
+from .nodes.review_checks import review_checks
 from .nodes.solve import solve
 from .nodes.tag import tag
 from .state import AgentState
@@ -77,7 +78,8 @@ def route_after_tag(state):
 def build_graph():
     graph = StateGraph(AgentState)
     for name, node in [("inspect", inspect_pdf), ("coverage", coverage), ("ocr", ocr), ("tag", tag), ("carry_over", carry_over), ("solve", solve),
-                       ("apply_fixers", apply_fixers), ("describe_charts", describe_charts), ("report", report)]:
+                       ("apply_fixers", apply_fixers), ("describe_charts", describe_charts),
+                       ("review_checks", review_checks), ("report", report)]:
         graph.add_node(name, node)
     graph.add_edge(START, "inspect")
     graph.add_edge("inspect", "coverage")       # measures how well the original is already tagged
@@ -87,7 +89,8 @@ def build_graph():
     graph.add_edge("carry_over", "solve")
     graph.add_conditional_edges("solve", route_after_validate, {"repair": "apply_fixers", "report": "describe_charts"})   # "report" = we are done repairing; the last two steps follow
     graph.add_edge("apply_fixers", "solve")
-    graph.add_edge("describe_charts", "report")
+    graph.add_edge("describe_charts", "review_checks")   # report-only checks on the finished file
+    graph.add_edge("review_checks", "report")
     graph.add_edge("report", END)
     return graph.compile()
 

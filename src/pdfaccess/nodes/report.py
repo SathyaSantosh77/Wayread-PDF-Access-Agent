@@ -56,6 +56,7 @@ def report(state):
         lines += ["- Some picture descriptions were written by a local AI model. "
                   "They are marked as AI-written inside the file, but a screen reader does not say so. "
                   "They may contain mistakes, so please check them."]
+    lines += [f"- {line}" for line in state.get("checks", [])]
     if state.get("placeholders_pending"):
         lines += ["- Some images or charts have no description yet. Each carries a placeholder that says so."]
     lines += ["", f"The original file was not changed. The repaired copy is {os.path.basename(out_pdf)}."]
