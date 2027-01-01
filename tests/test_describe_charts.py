@@ -750,3 +750,16 @@ def test_two_timelines_on_one_page_only_the_one_without_words_is_flagged(tmp_pat
     assert "Revised" in marked_alts(path)[1]                               # B is described, not left as a placeholder
     [(page, _, _, which, _, why)] = result["review"]                      # one line, for the second timeline
     assert (page, which, why) == (1, "second", "AI description to check")
+
+
+def test_an_unusable_answer_is_stored_with_its_kind(tmp_path, ask):
+    db_path = str(tmp_path / "errors.db")
+    path = make_pdf(tmp_path / "a.pdf", [1, 1], [1, 2])
+    ask.answers = [BadModelAnswer("cut", "cut off"), BadModelAnswer("no json", "not JSON")]
+    result = node.describe_charts(state_for(path, errors_db=db_path))
+    db = ErrorsDB(db_path)
+    rows = db.conn.execute("SELECT id, step, error_type FROM errors ORDER BY id").fetchall()
+    db.close()
+    assert rows == [("CH-201", 2, "BadModelAnswer (cut off)"), ("CH-202", 2, "BadModelAnswer (not JSON)")]
+    text = [i for i in result["agent_issues"] if i["id"] == "agent:chart-not-read"][0]["description"]
+    assert "(CH-201, CH-202)" in text

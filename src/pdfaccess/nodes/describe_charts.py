@@ -192,6 +192,7 @@ def describe_charts(state):
     described = 0
     review = []                                      # (page, why) for each figure a person should look at
     texts = {}                                       # page number -> its real text, read only when needed
+    bad_ids = []                                      # error ids of unusable answers, in the order of not_read
     not_read, unsupported, ai_only = [], [], []         # ai_only: no data, so only the model's own words
     table_unclear = []                               # (page, reason): a table we refused to describe
     table_drawings = []                              # pages of tables with a drawing or arrow we do not describe
@@ -251,6 +252,8 @@ def describe_charts(state):
                 sentence = ai_description(data.get("description"), data.get("printed") or ()) if empty else None
                 if sentence is None:                     # no data and no usable words: the placeholder stays
                     (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
+                    if kind in SUPPORTED_TYPES:
+                        bad_ids.append(_error_id(state.get("errors_db"), STEP_MODEL, "BadModelAnswer (empty data)"))
                     review.append((picture["page"], picture.get("top", 0), NOT_READ if kind in SUPPORTED_TYPES else UNCHECKABLE))
                     continue
                 ai_only.append(picture["page"])
@@ -292,8 +295,9 @@ def describe_charts(state):
                 unavailable = ModelUnavailable("The model did not answer two pictures in a row, so the rest were skipped.")
                 break
             continue
-        except BadModelAnswer:
+        except BadModelAnswer as error:
             not_read.append(picture["page"])
+            bad_ids.append(_error_id(state.get("errors_db"), STEP_MODEL, f"BadModelAnswer ({getattr(error, 'kind', 'other')})"))
             review.append((picture["page"], picture.get("top", 0), NOT_READ))
             continue
         except Exception as error:
@@ -339,7 +343,8 @@ def describe_charts(state):
     if not_read:
         issues.append(_issue("agent:chart-not-read",
                              f"The model's answer for {_n(len(not_read), 'picture', 'pictures')} was unusable, so "
-                             f"{'it keeps' if len(not_read) == 1 else 'they keep'} a placeholder. Pages: {_pages(not_read)}.",
+                             f"{'it keeps' if len(not_read) == 1 else 'they keep'} a placeholder. Pages: {_pages(not_read)}"
+                             + (f" ({', '.join(sorted(set(i for i in bad_ids if i)))})" if any(bad_ids) else "") + ".",
                              len(not_read)))
     if timed_out:
         where = ", ".join(f"page {page}" + (f" ({error_id})" if error_id else "") for page, error_id in timed_out)

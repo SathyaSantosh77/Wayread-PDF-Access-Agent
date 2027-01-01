@@ -52,7 +52,12 @@ class ModelTimeout(Exception):
 
 
 class BadModelAnswer(Exception):
-    """The model answered, but not with usable chart data."""
+    """The model answered, but not with usable chart data. `kind` says how, in a few words, for the error database:
+    too big, no text, not JSON, wrong fields, cut off or empty data."""
+
+    def __init__(self, message="", kind="other"):
+        super().__init__(message)
+        self.kind = kind
 
 
 # The shape of every answer. Ollama turns this schema into a grammar, so the model cannot answer in any other
@@ -138,13 +143,13 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
             # nobody answered: Ollama is not running
             raise ModelUnavailable("Could not get an answer from Ollama. Is it running?") from error
     else:                                              # only this picture fails; the next one is still asked
-        raise BadModelAnswer(f"The picture is too big for the model, even with room for {CONTEXT_SIZES[-1]} tokens.")
+        raise BadModelAnswer(f"The picture is too big for the model, even with room for {CONTEXT_SIZES[-1]} tokens.", "too big")
 
     # 4. the model's text is inside the reply; turn it into a dict
     try:
         text = reply["message"]["content"]
     except (KeyError, TypeError) as error:
-        raise BadModelAnswer("Ollama's reply had no message text.") from error
+        raise BadModelAnswer("Ollama's reply had no message text.", "no text") from error
 
     text = text.strip()
     if text.startswith("```"):                     # some models wrap JSON in ```json ... ```
@@ -156,12 +161,12 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
     try:
         data = json.loads(text)
     except ValueError as error:
-        raise BadModelAnswer("The model did not reply with JSON data.") from error
+        raise BadModelAnswer("The model did not reply with JSON data.", "not JSON") from error
     if not isinstance(data, dict) or "type" not in data:
-        raise BadModelAnswer("The model's answer was not a chart-data object with a type.")
+        raise BadModelAnswer("The model's answer was not a chart-data object with a type.", "wrong fields")
     lists = [s.get("points") for s in data.get("series") or [] if isinstance(s, dict)] + [data.get("scatter_points")]
     if any(isinstance(found, list) and len(found) >= MAX_POINTS for found in lists):
-        raise BadModelAnswer(f"The model's list reached the {MAX_POINTS}-point limit, so it may be cut off.")
+        raise BadModelAnswer(f"The model's list reached the {MAX_POINTS}-point limit, so it may be cut off.", "cut off")
     return to_writer_shape(data)
 
 
