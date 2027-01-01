@@ -763,3 +763,22 @@ def test_an_unusable_answer_is_stored_with_its_kind(tmp_path, ask):
     assert rows == [("CH-201", 2, "BadModelAnswer (cut off)"), ("CH-202", 2, "BadModelAnswer (not JSON)")]
     text = [i for i in result["agent_issues"] if i["id"] == "agent:chart-not-read"][0]["description"]
     assert "(CH-201, CH-202)" in text
+
+
+def _rows(db_path):
+    db = ErrorsDB(db_path)
+    try:
+        return db.conn.execute("SELECT id, step, error_type, times_seen FROM errors ORDER BY id").fetchall()
+    finally:
+        db.close()
+
+
+def test_not_a_chart_type_an_unreadable_table_and_a_skipped_page_are_stored(tmp_path, ask, monkeypatch):
+    db_path = str(tmp_path / "errors.db")
+    ask.answers = [{"type": "other"}, {"type": "other"}, {"type": "table"}]     # the fake answers in turn, across runs
+    node.describe_charts(state_for(make_pdf(tmp_path / "a.pdf", [1, 1], [1, 2]), errors_db=db_path))
+    monkeypatch.setattr(node, "read_table", lambda image: (None, "no clear grid of lines was found in the picture"))
+    node.describe_charts(state_for(make_pdf(tmp_path / "b.pdf", [1], [1]), errors_db=db_path))
+    node.describe_charts(state_for(make_pdf(tmp_path / "c.pdf", [2], [1]), errors_db=db_path))
+    assert _rows(db_path) == [("CH-101", 1, "SkippedByMatching", 1), ("CH-301", 3, "TableUnreadable", 1),
+                              ("CH-401", 4, "NotAChartType", 2)]

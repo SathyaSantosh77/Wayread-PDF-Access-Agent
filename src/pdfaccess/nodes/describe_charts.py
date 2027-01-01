@@ -182,6 +182,8 @@ def describe_charts(state):
     done = [figure for figure in known.values() if figure["objgen"] not in waiting and figure["rect"] and has_real_alt(figure["alt"])]
     images = [pic for pic in images if not any(pic["page"] == figure["page"] and _inside(pic, figure["rect"]) for figure in done)]
     pairs, skipped_pages = match_pictures(images, figures)
+    for _ in skipped_pages:                          # matching comes before cutting the picture out, so step 1
+        _error_id(state.get("errors_db"), STEP_CROP, "SkippedByMatching")
 
     options = {}
     if state.get("model"):
@@ -231,6 +233,7 @@ def describe_charts(state):
                 data, reason = read_table(image)
                 if data is None:
                     table_unclear.append((picture["page"], reason))
+                    _error_id(state.get("errors_db"), STEP_CHECK, "TableUnreadable")
                     continue
                 if data.get("drawings"):
                     table_drawings.append(picture["page"])
@@ -254,6 +257,8 @@ def describe_charts(state):
                     (not_read if kind in SUPPORTED_TYPES else unsupported).append(picture["page"])
                     if kind in SUPPORTED_TYPES:
                         bad_ids.append(_error_id(state.get("errors_db"), STEP_MODEL, "BadModelAnswer (empty data)"))
+                    else:
+                        _error_id(state.get("errors_db"), STEP_DESCRIBE, "NotAChartType")
                     review.append((picture["page"], picture.get("top", 0), NOT_READ if kind in SUPPORTED_TYPES else UNCHECKABLE))
                     continue
                 ai_only.append(picture["page"])
