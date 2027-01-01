@@ -14,8 +14,10 @@ def to_rgb(colour):
     If length is 1, it is assumed to be a greyscale value.
     If length is 3, it is assumed to be RGB.
     If length is 4, it is assumed to be CMYK."""
-    if not colour:
-        return None
+    if isinstance(colour, (int, float)):                # some files give a grey as a bare number: 0.5
+        colour = (colour,)
+    if not isinstance(colour, (tuple, list)) or not colour or not all(isinstance(p, (int, float)) for p in colour):
+        return None                                     # no colour, or a pattern name instead of numbers
     if len(colour) == 1:
         return (colour[0], colour[0], colour[0])
     elif len(colour) == 3:

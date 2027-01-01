@@ -44,6 +44,11 @@ def test_a_missing_or_odd_colour_is_unknown():
     assert to_rgb([0.2, 0.2, 0.2]) == (0.2, 0.2, 0.2)             # a list becomes a tuple
 
 
+def test_a_grey_given_as_a_bare_number_or_a_pattern_name_does_not_crash():
+    assert to_rgb(0.5) == (0.5, 0.5, 0.5) and to_rgb(0) == BLACK
+    assert to_rgb("P1") is None and to_rgb(("P",)) is None
+
+
 def test_large_text_is_18_pt_or_14_pt_bold():
     assert is_large(18) and is_large(14, bold=True)
     assert not is_large(14) and not is_large(12, bold=True)
