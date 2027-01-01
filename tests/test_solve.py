@@ -30,11 +30,11 @@ def test_a_step_that_returns_nothing_is_fine(monkeypatch):
     assert solve_module.solve({}) == {"validated": False, "notes": []}
 
 
-def test_the_real_steps_are_metadata_form_fields_placeholders_bookmarks_validate_in_that_order():
+def test_the_real_steps_are_metadata_form_fields_placeholders_bookmarks_page_labels_validate_in_that_order():
     # form fields before placeholders, so a named field is no longer counted as 'Annotation';
     # bookmarks before validate, so the check sees the file with its bookmarks
     assert [step.__name__ for step in solve_module.STEPS] == ["metadata", "form_fields", "placeholders", "bookmarks",
-                                                              "validate"]
+                                                              "page_labels", "validate"]
 
 
 def test_graph_loops_solve_and_apply_fixers():
