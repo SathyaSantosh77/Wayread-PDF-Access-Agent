@@ -3,7 +3,7 @@ import os
 import shutil
 
 from pypdf import PdfReader
-from ..pdf_images import find_drawn_charts, find_images
+from ..pdf_images import colour_only_charts, find_drawn_charts, find_images
 from ..contrast import faint_text
 
 
@@ -50,6 +50,17 @@ def inspect_pdf(state):
         issues.append({"id": "agent:low-contrast", "source": "agent", "fixable": False, "count": len(faint),
                        "description": "Some text may be too faint against its background for people with low vision "
                                       f"to read; the agent did not change the colours: {pages_text}."})
+    colour_only = colour_only_charts(src, drawn)
+    if colour_only:
+        pages_text = "; ".join(f"page {c['page']}, {c['series']} series, closest colours {c['lowest_ratio']}:1"
+                               for c in colour_only)
+        notes.append(f"A drawn chart may tell its series apart only by colour on {len(colour_only)} "
+                     f"page{'' if len(colour_only) == 1 else 's'}.")
+        issues.append({"id": "agent:colour-only-charts", "source": "agent", "fixable": False, "count": len(colour_only),
+                       "description": "These pages may hold a drawn chart whose series can be told apart only by colour, "
+                                      "so a colour-blind reader or a greyscale print cannot tell them apart; the agent did "
+                                      f"not change the chart: {pages_text}."})
     return {"working_pdf": working, "pages": len(reader.pages), "scanned_pages": scanned, "drawn_chart_pages": drawn,
-            "faint_text_pages": [f["page"] for f in faint], "attempts": 0, "last_repair_ids": [], "fixable_ids": [], "agent_issues": issues,
+            "faint_text_pages": [f["page"] for f in faint],
+            "colour_only_chart_pages": [c["page"] for c in colour_only], "attempts": 0, "last_repair_ids": [], "fixable_ids": [], "agent_issues": issues,
             "validator_issues": [], "validated": None, "notes": notes, "images": images}

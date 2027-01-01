@@ -5,6 +5,8 @@ import pdfplumber
 import pikepdf
 from PIL import ImageChops, ImageStat
 
+from .contrast import contrast_ratio, to_rgb
+
 MAX_STORED_PIXELS = 13000 * 32 * 32   # bigger stored pictures do not fit the model (16384 tokens of room)
 SAME_PICTURE = 12                    # average difference (0-255) below which the stored picture matches the page
 MIN_SIZE = 40       # pictures smaller than this in width or height (points) are icons or bullets: ignore them
@@ -94,6 +96,76 @@ def find_drawn_charts(path):
             if _looks_like_bars(page.rects) or _looks_like_slices(page.curves) or _looks_like_lines(page.lines):
                 pages.append(number)
     return pages
+
+
+def colour_only_charts(path, pages):
+    """Drawn-chart pages where two or more series look different only by colour:
+    [{"page", "series", "lowest_ratio"}]. Series whose colours are 3:1 or more apart stay apart in greyscale,
+    so a page is listed only when two of them are closer than that. Stacked bars are not caught yet."""
+    pages = set(pages or ())
+    found = []
+    with pdfplumber.open(path) as pdf:
+        for page in pdf.pages:
+            if page.page_number not in pages:
+                continue
+            worst, most = None, 0
+            for colours in _bar_series(page.rects) + _line_series(page.lines, page.curves):
+                if len(colours) < 2:
+                    continue
+                ratio = min(contrast_ratio(a, b) for i, a in enumerate(colours) for b in colours[i + 1:])
+                if ratio < 3 and (worst is None or ratio < worst):
+                    worst, most = ratio, len(colours)
+            if worst is not None:
+                found.append({"page": page.page_number, "series": most, "lowest_ratio": round(worst, 1)})
+    return found
+
+
+def _colour(value):
+    """A shape's colour rounded to 2 decimals so one colour is one key; None for a pattern or an unknown colour."""
+    rgb = to_rgb(value)
+    return None if rgb is None else tuple(round(part, 2) for part in rgb)
+
+
+def _bar_series(rects):
+    """For each bar chart on the page, the colours of its series. A chart is 3 or more filled rectangles sharing
+    their width and bottom (sideways: their height and left edge) whose lengths differ, so cards, badges and table
+    rows are not charts. A series is a colour with 2 or more bars in that chart."""
+    charts = []
+    for same, base, other in (("width", "bottom", "height"), ("height", "x0", "width")):
+        groups = {}
+        for rect in rects:
+            colour = _colour(rect.get("non_stroking_color"))
+            if not rect.get("fill") or min(rect["width"], rect["height"]) <= 2 or colour is None:
+                continue
+            if all(part > 0.95 for part in colour):              # the white page or a frame, not a bar
+                continue
+            groups.setdefault((round(rect[same]), round(rect[base])), []).append((colour, round(rect[other])))
+        for bars in groups.values():
+            if len(bars) >= 3 and len({length for _, length in bars}) >= 2:
+                counts = {}
+                for colour, _ in bars:
+                    counts[colour] = counts.get(colour, 0) + 1
+                charts.append([colour for colour, count in counts.items() if count >= 2])
+    return charts
+
+
+def _line_series(lines, curves):
+    """The colours of line series that share a dash: a solid and a dashed line can be told apart without colour,
+    so only lines drawn the same way are compared. A series is a colour with 2 or more slanted pieces."""
+    pieces = {}
+    for line in lines:
+        if abs(line["x1"] - line["x0"]) > 2 and abs(line["bottom"] - line["top"]) > 2:
+            key = (_colour(line.get("stroking_color")), tuple(line.get("dash", ([], 0))[0]))
+            pieces[key] = pieces.get(key, 0) + 1
+    for curve in curves:                                          # a line drawn as one path of several pieces
+        if not curve.get("fill") and curve["width"] > 2 and curve["height"] > 2:
+            key = (_colour(curve.get("stroking_color")), tuple(curve.get("dash", ([], 0))[0]))
+            pieces[key] = pieces.get(key, 0) + max(len(curve.get("pts", [])) - 1, 1)
+    by_dash = {}
+    for (colour, dash), count in pieces.items():
+        if colour is not None and count >= 2:
+            by_dash.setdefault(dash, []).append(colour)
+    return list(by_dash.values())
 
 
 def _looks_like_bars(rects):

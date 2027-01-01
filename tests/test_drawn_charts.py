@@ -6,7 +6,7 @@ from reportlab.pdfgen import canvas
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
 
 from pdfaccess.nodes.inspect_pdf import inspect_pdf
-from pdfaccess.pdf_images import find_drawn_charts
+from pdfaccess.pdf_images import colour_only_charts, find_drawn_charts
 
 
 def pdf_with(path, draw):
@@ -98,3 +98,82 @@ def test_the_inspect_step_reports_nothing_when_there_are_no_drawn_charts(tmp_pat
     path = pdf_with(tmp_path / "a.pdf", text_page)
     result = inspect_pdf({"input_path": path, "work_dir": str(tmp_path / "work")})
     assert result["drawn_chart_pages"] == [] and result["agent_issues"] == []
+
+
+# colour_only_charts: drawn charts whose series differ only by colour
+
+BLUE, ORANGE = "#1f77b4", "#d9731a"          # about 1.4:1 apart: the same grey in a greyscale print
+
+
+def grouped_bars(first, second):
+    def draw(c):
+        for i, (a, b) in enumerate([(120, 160), (200, 90), (80, 140)]):
+            c.setFillColor(colors.HexColor(first))
+            c.rect(100 + i * 100, 300, 30, a, fill=1, stroke=0)
+            c.setFillColor(colors.HexColor(second))
+            c.rect(130 + i * 100, 300, 30, b, fill=1, stroke=0)
+    return draw
+
+
+def two_lines(second_dash):
+    def draw(c):
+        for colour, dash, points in ((colors.red, None, [(100, 300), (160, 380), (220, 340), (280, 450)]),
+                                     (colors.green, second_dash, [(100, 320), (160, 300), (220, 420), (280, 400)])):
+            c.setStrokeColor(colour)
+            c.setDash(*dash) if dash else c.setDash()
+            for (x1, y1), (x2, y2) in zip(points, points[1:]):
+                c.line(x1, y1, x2, y2)
+    return draw
+
+
+def test_grouped_bars_in_two_similar_colours_are_listed(tmp_path):
+    path = pdf_with(tmp_path / "a.pdf", grouped_bars(BLUE, ORANGE))
+    [found] = colour_only_charts(path, [1])
+    assert found["page"] == 1 and found["series"] == 2 and found["lowest_ratio"] < 3
+
+
+def test_bars_in_black_and_light_grey_stay_apart_in_greyscale(tmp_path):
+    path = pdf_with(tmp_path / "a.pdf", grouped_bars("#000000", "#cccccc"))
+    assert colour_only_charts(path, [1]) == []
+
+
+def test_one_series_in_one_colour_is_not_listed(tmp_path):
+    assert colour_only_charts(pdf_with(tmp_path / "a.pdf", bars), [1]) == []
+
+
+def test_two_solid_lines_in_red_and_green_are_listed(tmp_path):
+    path = pdf_with(tmp_path / "a.pdf", two_lines(None))
+    assert [f["page"] for f in colour_only_charts(path, [1])] == [1]
+
+
+def test_a_solid_and_a_dashed_line_can_be_told_apart(tmp_path):
+    assert colour_only_charts(pdf_with(tmp_path / "a.pdf", two_lines((4, 3))), [1]) == []
+
+
+def test_coloured_cards_are_not_a_chart(tmp_path):
+    def cards(c):                                  # same-size badges in two colours: no bar lengths differ
+        for i in range(4):
+            for j, colour in enumerate((BLUE, ORANGE)):
+                c.setFillColor(colors.HexColor(colour))
+                c.rect(100 + i * 110, 300 + j * 80, 90, 50, fill=1, stroke=0)
+    assert colour_only_charts(pdf_with(tmp_path / "a.pdf", cards), [1]) == []
+
+
+def test_pages_not_asked_about_are_not_looked_at(tmp_path):
+    path = pdf_with(tmp_path / "a.pdf", grouped_bars(BLUE, ORANGE))
+    assert colour_only_charts(path, []) == [] and colour_only_charts(path, None) == []
+
+
+def test_the_inspect_step_reports_colour_only_charts_as_an_issue(tmp_path):
+    path = pdf_with(tmp_path / "a.pdf", grouped_bars(BLUE, ORANGE))
+    result = inspect_pdf({"input_path": path, "work_dir": str(tmp_path / "work")})
+    assert result["colour_only_chart_pages"] == [1]
+    issue = next(i for i in result["agent_issues"] if i["id"] == "agent:colour-only-charts")
+    assert issue["source"] == "agent" and issue["fixable"] is False and issue["count"] == 1
+    assert "page 1" in issue["description"] and "only by colour" in issue["description"]
+    assert "did not change the chart" in issue["description"]
+
+
+def test_a_text_page_gets_no_colour_only_issue(tmp_path):
+    result = inspect_pdf({"input_path": pdf_with(tmp_path / "a.pdf", text_page), "work_dir": str(tmp_path / "work")})
+    assert result["colour_only_chart_pages"] == []
