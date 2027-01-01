@@ -4,6 +4,7 @@ import shutil
 
 from pypdf import PdfReader
 from ..pdf_images import find_drawn_charts, find_images
+from ..contrast import faint_text
 
 
 def inspect_pdf(state):
@@ -41,6 +42,14 @@ def inspect_pdf(state):
         issues.append({"id": "agent:drawn-charts", "source": "agent", "fixable": False, "count": len(drawn),
                        "description": "These pages may hold a drawn chart that the agent cannot describe yet, so a reader "
                                       f"gets no description for it: {pages_text}."})
+    faint = faint_text(src, scanned)
+    if faint:
+        pages_text = "; ".join(f"page {f['page']}, contrast {f['lowest_ratio']}:1, for example \"{f['text']}\""
+                               for f in faint)
+        notes.append(f"Some text may be too faint to read on {len(faint)} page{'' if len(faint) == 1 else 's'}.")
+        issues.append({"id": "agent:low-contrast", "source": "agent", "fixable": False, "count": len(faint),
+                       "description": "Some text may be too faint against its background for people with low vision "
+                                      f"to read; the agent did not change the colours: {pages_text}."})
     return {"working_pdf": working, "pages": len(reader.pages), "scanned_pages": scanned, "drawn_chart_pages": drawn,
-            "attempts": 0, "last_repair_ids": [], "fixable_ids": [], "agent_issues": issues,
+            "faint_text_pages": [f["page"] for f in faint], "attempts": 0, "last_repair_ids": [], "fixable_ids": [], "agent_issues": issues,
             "validator_issues": [], "validated": None, "notes": notes, "images": images}

@@ -43,6 +43,7 @@ class AgentState(TypedDict, total=False):
     output_pdf: str
     output_report: str
     drawn_chart_pages: list      # pages that may hold a drawn (vector) chart; reported, not described, in v1
+    faint_text_pages: list       # pages with text that may be too faint to read; reported, colours not changed
     images: list                 # pictures found per page, with positions
     failed_charts: list          # (page, step, error type, description): pictures that hit an unexpected error
     charts_described: int        # how many descriptions the model-based step wrote

@@ -3,6 +3,7 @@
 Only maths, no PDF reading: colours come in as pdfplumber gives them, tuples of numbers from 0 to 1.
 Normal text needs 4.5:1, large text 3:1 (WCAG 1.4.3).
 """
+import pdfplumber
 
 NORMAL_TEXT_RATIO = 4.5
 LARGE_TEXT_RATIO = 3.0
@@ -101,3 +102,28 @@ def text_colours(page):
                       "background": run["background"], "size": chars[0]["size"],
                       "bold": "bold" in chars[0]["fontname"].lower(), "top": min(c["top"] for c in chars)})
     return found
+
+
+def faint_text(path, skip_pages=None):
+    """Pages with text that may be too faint to read: [{"page", "lowest_ratio", "text"}], one entry per page,
+    holding its lowest contrast ratio (1 decimal) and up to 40 characters of that text."""
+    skip_pages = set(skip_pages or ())
+    with pdfplumber.open(path) as pdf:
+        found = []
+        for page in pdf.pages:
+            if page.page_number in skip_pages:
+                continue
+            worst = None
+            for run in text_colours(page):
+                if run["colour"] is None or run["background"] is None:
+                    continue                                    # a colour we cannot trust is not judged
+                large = is_large(run["size"], run["bold"])
+                faint = not enough_contrast(run["colour"], run["background"], large)
+                if faint:
+                    ratio = contrast_ratio(run["colour"], run["background"])
+                    if worst is None or ratio < worst[0]:
+                        worst = (ratio, run["text"])
+            if worst:
+                found.append({"page": page.page_number, "lowest_ratio": round(worst[0], 1),
+                              "text": worst[1][:40]})
+        return found
