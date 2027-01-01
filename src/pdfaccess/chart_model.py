@@ -137,7 +137,7 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
         except urllib.error.HTTPError as error:        # Ollama answered with an error code
             if error.code == 404:
                 raise ModelUnavailable(
-                    f"The model '{model}' is not installed. Install it with: ollama pull {model}"
+                    f"The model '{model}' is not installed. Install it with: ollama pull {model}", 404
                 ) from error
             if error.code == 400 and "context" in error.read().decode(errors="replace"):
                 continue                               # too big for this room: try the next size

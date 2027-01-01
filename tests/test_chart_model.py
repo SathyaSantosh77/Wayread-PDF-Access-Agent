@@ -147,3 +147,10 @@ def test_an_ollama_error_code_is_kept_on_the_error():
         with pytest.raises(ModelUnavailable) as error:
             ask_chart_data(IMAGE, host=fake.url)
     assert error.value.code == 500
+
+
+def test_a_missing_model_keeps_code_404():
+    with FakeOllama(status=404, error="model 'nope' not found") as fake:
+        with pytest.raises(ModelUnavailable) as error:
+            ask_chart_data(IMAGE, host=fake.url, model="nope")
+    assert error.value.code == 404
