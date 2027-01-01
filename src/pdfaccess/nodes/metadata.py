@@ -69,6 +69,24 @@ def find_other_languages(path, document_lang):
     return found
 
 
+def mark_other_languages(path, document_lang):
+    """Give each paragraph in another language its own /Lang, so a screen reader switches voice for it. Returns the
+    report line naming the languages and pages for a person to check, or "" when there were none."""
+    found = find_other_languages(path, document_lang)
+    if not found:
+        return ""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        for item in found:
+            pdf.get_object(item["objgen"]).Lang = pikepdf.String(item["lang"])
+        pdf.save(path)
+    where = {}
+    for item in found:
+        where.setdefault(item["lang"], []).append(str(item["page"]) if item["page"] else "?")
+    places = "; ".join(f"{lang} on page{'s' if len(pages) > 1 else ''} {', '.join(pages)}" for lang, pages in where.items())
+    count = f"{len(found)} paragraph is" if len(found) == 1 else f"{len(found)} paragraphs are"
+    return f"{count} in another language than the document and now say{'s' if len(found) == 1 else ''} so ({places}). Please check them."
+
+
 def _primary(lang):
     """The language part of a tag: "en-GB" -> "en", "EN-us" -> "en", "zh-cn" -> "zh"."""
     return str(lang).split("-")[0].lower()
@@ -191,6 +209,9 @@ def metadata(state):
     notes = [f"Document settings were written (language, title, tab order), attempt {attempts}."]
     if attempts == 1:
         notes.append(title_note)                     # said once; repair rounds keep the title from the first round
+        passages = mark_other_languages(path, lang)
+        if passages:
+            notes.append(passages)
     return {"attempts": attempts, "last_repair_ids": list(state.get("fixable_ids", [])),
             "language_note": language_note, "notes": notes}
 
