@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import checked_fields, form_looks, hidden_links, large_decoration, no_page_numbers, no_running_header, no_submit_button, tables_without_headers, two_column_pages, undefined_acronyms, untagged_lists, vague_links
+from pdfaccess.review_checks import checked_fields, form_looks, hidden_links, large_decoration, no_page_numbers, no_running_header, no_submit_button, serif_main_font, tables_without_headers, two_column_pages, undefined_acronyms, untagged_lists, vague_links
 from tagged import build
 
 
@@ -208,3 +208,10 @@ def test_known_acronyms_headings_in_capitals_and_other_languages_are_left_out(tm
     assert undefined_acronyms(banner) == []
     french = build(tmp_path / "c.pdf", [("P", "Voir ESDC."), ("P", "ESDC encore.")])
     assert undefined_acronyms(french) == []
+
+
+def test_a_serif_main_font_is_reported_and_a_sans_serif_one_is_not(tmp_path):
+    lines = serif_main_font(build(tmp_path / "a.pdf", [("P", "Some text in a serif font")], font="Times-Roman"))
+    assert lines and lines[0].startswith("Most of the text is set in Times-Roman, a serif font.")
+    assert serif_main_font(build(tmp_path / "b.pdf", [("P", "Some text")], font="Helvetica")) == []
+    assert serif_main_font(build(tmp_path / "c.pdf", [("P", "Some text")], font="Courier")) == []

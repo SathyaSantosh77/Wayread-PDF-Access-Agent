@@ -484,6 +484,32 @@ def undefined_acronyms(path):
             "that each is spelled out where it is first used, unless readers all know it."]
 
 
+SANS = re.compile(r"sans|arial|helvetica|calibri|verdana|segoe|tahoma|roboto|open ?sans|lato|frutiger|myriad|univers|"
+                  r"gill|futura|franklin|trebuchet|source ?sans|noto ?sans|dejavu ?sans|liberation ?sans|aptos|inter\b|"
+                  r"avenir|optima|candara|corbel|ubuntu|fira ?sans|lmsans|cmss", re.IGNORECASE)
+SERIF = re.compile(r"serif|times|garamond|georgia|cambria|minion|palatino|palladio|century|baskerville|caslon|bodoni|"
+                   r"didot|utopia|charter|book ?antiqua|constantia|sabon|cmr\d|cmti|lmroman|nimbusrom|stix|"
+                   r"tex ?gyre ?(termes|pagella|schola)|libertin|computer ?modern|mathpazo|newcentury", re.IGNORECASE)
+
+
+def serif_main_font(path):
+    """The font most of the text is set in, when its name shows it is a serif font (sans-serif is easier for many
+    readers with low vision or dyslexia). A font whose name says neither is left alone."""
+    counts = {}
+    with pdfplumber.open(path) as pdf:
+        for page in pdf.pages[:30]:                        # 30 pages tell the main font well enough
+            for char in page.chars:
+                name = str(char.get("fontname", "")).split("+")[-1]
+                counts[name] = counts.get(name, 0) + 1
+    if not counts:
+        return []
+    main = max(counts, key=counts.get)
+    if SANS.search(main) or not SERIF.search(main):
+        return []
+    return [f"Most of the text is set in {main}, a serif font. A person should check whether a sans-serif font, "
+            "which many readers with low vision find easier, should be used in the source document."]
+
+
 CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links,
           no_page_numbers, no_running_header, form_looks, checked_fields, no_submit_button,
-          undefined_acronyms)
+          undefined_acronyms, serif_main_font)
