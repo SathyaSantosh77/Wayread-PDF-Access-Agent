@@ -53,3 +53,51 @@ def is_large(size, bold=False):
 def enough_contrast(text, background, large=False):
     """True when the text stands out enough from its background to be read by people with low vision."""
     return contrast_ratio(text, background) >= (LARGE_TEXT_RATIO if large else NORMAL_TEXT_RATIO)
+
+
+def _covers(outer, inner, slack=0.5):
+    """True when box outer (x0, top, x1, bottom) holds all of box inner."""
+    return (outer[0] - slack <= inner[0] and outer[1] - slack <= inner[1]
+            and outer[2] + slack >= inner[2] and outer[3] + slack >= inner[3])
+
+
+def _overlaps(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _box(thing):
+    return (thing["x0"], thing["top"], thing["x1"], thing["bottom"])
+
+
+def text_colours(page):
+    """Each run of text on a pdfplumber page with its own colour and the colour painted behind it:
+    [{"text", "colour", "background", "size", "bold", "top"}]. A colour that cannot be trusted is None:
+    text over a picture, or text drawn in a pattern."""
+    fills = [(_box(rect), to_rgb(rect.get("non_stroking_color"))) for rect in page.rects if rect.get("fill")]
+    pictures = [_box(image) for image in page.images]
+
+    def behind(char):
+        box = _box(char)
+        if any(_overlaps(picture, box) for picture in pictures):
+            return None                                         # one colour cannot stand for a photo
+        covering = [colour for rect, colour in fills if _covers(rect, box)]
+        return covering[-1] if covering else (1, 1, 1)          # drawn last is on top; none means the white page
+
+    runs = []                       # judged letter by letter, so two badges side by side stay two runs
+    for char in page.chars:
+        background = behind(char)
+        key = (round(char["top"]), char.get("non_stroking_color"), round(char["size"], 1), char["fontname"], background)
+        if runs and runs[-1]["key"] == key:
+            runs[-1]["chars"].append(char)
+        else:
+            runs.append({"key": key, "chars": [char], "background": background})
+    found = []
+    for run in runs:
+        chars = run["chars"]
+        text = "".join(char["text"] for char in chars)
+        if not text.strip():
+            continue
+        found.append({"text": text.strip(), "colour": to_rgb(chars[0].get("non_stroking_color")),
+                      "background": run["background"], "size": chars[0]["size"],
+                      "bold": "bold" in chars[0]["fontname"].lower(), "top": min(c["top"] for c in chars)})
+    return found
