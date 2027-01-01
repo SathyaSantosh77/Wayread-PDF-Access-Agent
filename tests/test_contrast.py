@@ -1,6 +1,10 @@
 import pytest
+from reportlab.lib.colors import HexColor
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
 
-from pdfaccess.contrast import contrast_ratio, enough_contrast, is_large, luminance, to_rgb
+from pdfaccess.contrast import contrast_ratio, enough_contrast, faint_text, is_large, luminance, to_rgb
+from pdfaccess.nodes.inspect_pdf import inspect_pdf
 
 BLACK, WHITE = (0, 0, 0), (1, 1, 1)
 GREY_767676 = (0x76 / 255,) * 3
@@ -46,13 +50,6 @@ def test_large_text_is_18_pt_or_14_pt_bold():
 
 
 # faint_text: whole files, drawn with reportlab into a temporary folder
-
-from reportlab.lib.colors import HexColor
-from reportlab.lib.pagesizes import letter
-from reportlab.pdfgen import canvas
-
-from pdfaccess.contrast import faint_text
-from pdfaccess.nodes.inspect_pdf import inspect_pdf
 
 GREY_999999, GREY_3_5 = "#999999", "#8a8a8a"       # about 2.8:1 and about 3.5:1 on white
 
