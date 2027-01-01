@@ -128,6 +128,11 @@ def _build_parser():
     sub.add_parser("gui", help="open the window (needs: pip install wxPython)")
     tree = sub.add_parser("tree", help="print the structure tree of a PDF (headings, tables, pictures, reading order)")
     tree.add_argument("pdf")
+    describe = sub.add_parser("describe", help="write your own description of one picture in a repaired PDF "
+                                                "(with no picture number, list the pictures)")
+    describe.add_argument("pdf")
+    describe.add_argument("--picture", type=int, help="the picture's number, as the list shows it")
+    describe.add_argument("text", nargs="?", help="the description, in quotes")
     sub.add_parser("install-right-click", help="add 'Make accessible' to the right-click menu of PDF files (Windows)")
     sub.add_parser("uninstall-right-click", help="remove the right-click item (Windows)")
     return parser
@@ -165,8 +170,40 @@ def _batch(args):
     return 0 if rows and all(r["status"] == "done" for r in rows) else 2
 
 
+def _describe(args):
+    """List the pictures of a PDF, or write a person's description into one of them (the file is changed)."""
+    from .nodes.placeholders import all_figures, set_figure_description
+    try:
+        figures = all_figures(args.pdf)
+    except Exception as error:
+        print(f"Something went wrong. I could not read {args.pdf}. {error}")
+        return 1
+    if args.picture is None:
+        if not figures:
+            print("This file has no tagged pictures.")
+        for figure in figures:
+            print(f"Picture {figure['number']}, page {figure['page']}: {figure['alt'] or 'no description'}")
+        return 0
+    if not 1 <= args.picture <= len(figures):
+        print(f"There is no picture {args.picture}. The file has {len(figures)} tagged picture(s).")
+        return 1
+    if not (args.text or "").strip():
+        print("Give the description in quotes after the picture number.")
+        return 1
+    figure = figures[args.picture - 1]
+    try:
+        set_figure_description(args.pdf, figure["objgen"], args.text)
+    except Exception as error:                      # for example the file is open in a PDF reader
+        print(f"Something went wrong. I could not save {args.pdf}. {error}")
+        return 1
+    print(f"Saved. Picture {figure['number']} on page {figure['page']} now says: {args.text.strip()}")
+    return 0
+
+
 def main(argv=None):
     args = _build_parser().parse_args(argv)
+    if args.command == "describe":
+        return _describe(args)
     if args.command == "fix":
         return _fix(args)
     if args.command == "batch":

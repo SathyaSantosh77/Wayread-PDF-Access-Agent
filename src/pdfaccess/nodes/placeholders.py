@@ -124,6 +124,24 @@ def placeholder_figures(path):
     return found
 
 
+def all_figures(path):
+    """Every Figure in reading order: [{"number" (counted from 1), "page", "objgen", "alt"}]."""
+    found = []
+    with pikepdf.open(path) as pdf:
+        tree = pdf.Root.get("/StructTreeRoot")
+        page_of = {page.obj.objgen: n for n, page in enumerate(pdf.pages, start=1)}
+
+        def visit(elem):
+            if str(elem.S) == "/Figure":
+                pg = elem.get("/Pg")
+                found.append({"number": len(found) + 1, "page": page_of.get(pg.objgen, 0) if pg is not None else 0,
+                              "objgen": elem.objgen, "alt": str(elem.get("/Alt", "")).strip()})
+
+        if tree is not None:
+            _walk(tree, visit, set())
+    return found
+
+
 def set_figure_description(path, objgen, text, ai_written=False):
     """Write a real description into one Figure's /Alt, replacing our placeholder.
 
@@ -148,6 +166,8 @@ def set_figure_description(path, objgen, text, ai_written=False):
         elem.Alt = pikepdf.String(text)
         if ai_written:
             elem["/PDFAccessAIWritten"] = True
+        elif "/PDFAccessAIWritten" in elem:
+            del elem["/PDFAccessAIWritten"]             # a person's own words replace the model's
         pdf.save(path)
 
 
