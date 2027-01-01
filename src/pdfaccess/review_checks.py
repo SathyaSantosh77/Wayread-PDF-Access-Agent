@@ -510,6 +510,19 @@ def serif_main_font(path):
             "which many readers with low vision find easier, should be used in the source document."]
 
 
+def unmapped_characters(path):
+    """(how many drawn characters have no Unicode value, their pages): the text reader then gets "(cid:12)" or the
+    unknown-character mark instead of a letter, and so does a screen reader."""
+    count, pages = 0, []
+    with pdfplumber.open(path) as pdf:
+        for number, page in enumerate(pdf.pages, start=1):
+            here = sum(1 for char in page.chars if char["text"].startswith("(cid:") or char["text"] == "\ufffd")
+            if here:
+                count += here
+                pages.append(number)
+    return count, pages
+
+
 CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links,
           no_page_numbers, no_running_header, form_looks, checked_fields, no_submit_button,
           undefined_acronyms, serif_main_font)

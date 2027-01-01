@@ -215,3 +215,16 @@ def test_a_serif_main_font_is_reported_and_a_sans_serif_one_is_not(tmp_path):
     assert lines and lines[0].startswith("Most of the text is set in Times-Roman, a serif font.")
     assert serif_main_font(build(tmp_path / "b.pdf", [("P", "Some text")], font="Helvetica")) == []
     assert serif_main_font(build(tmp_path / "c.pdf", [("P", "Some text")], font="Courier")) == []
+
+
+def test_characters_with_no_unicode_value_become_an_issue_with_their_count(tmp_path, monkeypatch):
+    import pdfaccess.nodes.review_checks as node
+    path = build(tmp_path / "a.pdf", [("P", "Text")])
+    monkeypatch.setattr(node, "unmapped_characters", lambda p: (7, [2, 5]))
+    result = review_checks({"working_pdf": path, "agent_issues": [{"id": "agent:other"}]})
+    issue = result["agent_issues"][-1]
+    assert issue["id"] == "agent:unmapped-characters" and issue["count"] == 7
+    assert issue["description"] == "7 character(s) still have no Unicode value, so a screen reader cannot read them (pages 2, 5)."
+    monkeypatch.undo()
+    assert review_checks({"working_pdf": build(tmp_path / "b.pdf", [("P", "Text")])}).get("agent_issues") is None
+
