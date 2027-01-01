@@ -1,5 +1,6 @@
 """Tests for the form field fixers. The PDFs are built here, so no sample file is needed."""
 import os
+import re
 
 import pikepdf
 
@@ -273,3 +274,107 @@ def test_the_animate_names_still_win_over_a_caption(tmp_path):
     tag_form_fields(path)
     with pikepdf.open(path) as pdf:
         assert str(pdf.pages[0].Annots[0].TU) == "Play"
+
+
+def _marked_form(tmp_path, lines, fields, kind="/P"):
+    """A tagged page like the tagger leaves it: each line of words [(x, y, text)] is marked content in its own
+    tag (kind), and every field [(name, rect)] has a Form tag at the END of the document."""
+    pdf = pikepdf.new()
+    pdf.add_blank_page(page_size=(612, 792))
+    page = pdf.pages[0]
+    page.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=pikepdf.Dictionary(
+        Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica)))
+    page.Contents = pdf.make_stream(b" ".join(b"/P <</MCID %d>> BDC BT /F1 12 Tf %d %d Td (%s) Tj ET EMC"
+                                              % (i, x, y, text.encode()) for i, (x, y, text) in enumerate(lines)))
+    document = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document,
+                                                    K=pikepdf.Array()))
+    root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot, K=document))
+    document.P = root
+    marks = []
+    for i in range(len(lines)):
+        tag = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name(kind), P=document,
+                                                   Pg=page.obj, K=pikepdf.Array([i])))
+        document.K.append(tag)
+        marks.append(tag)
+    nums, widgets = [0, pikepdf.Array(marks)], []
+    for key, (name, rect) in enumerate(fields, 1):
+        widget = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Widget, FT=pikepdf.Name.Tx,
+                                                      T=pikepdf.String(name), TU=pikepdf.String(name), Rect=rect,
+                                                      StructParent=key))
+        form = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Form, P=document,
+                                                    Pg=page.obj, K=pikepdf.Dictionary(Type=pikepdf.Name.OBJR, Obj=widget,
+                                                                                      Pg=page.obj)))
+        document.K.append(form)
+        widgets.append(widget)
+        nums += [key, form]
+    page.Annots = pikepdf.Array(widgets)
+    page.StructParents = 0
+    root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=pikepdf.Array(nums)))
+    root.ParentTreeNextKey = len(fields) + 1
+    pdf.Root.StructTreeRoot = root
+    pdf.Root.AcroForm = pikepdf.Dictionary(Fields=pikepdf.Array(widgets))
+    path = str(tmp_path / "m.pdf")
+    pdf.save(path)
+    return path
+
+
+def _reading(path):
+    """The document's tags in order: the text of each marked line, and [name] for each field."""
+    with pikepdf.open(path) as pdf:
+        texts = [str(t) for t in re.findall(rb"\((.*?)\) Tj", pdf.pages[0].Contents.read_bytes())]
+        out = []
+
+        def walk(node):
+            if isinstance(node, pikepdf.Array):
+                for kid in node:
+                    walk(kid)
+            elif isinstance(node, int):
+                out.append(texts[int(node)][2:-1])
+            elif isinstance(node, pikepdf.Dictionary):
+                if node.get("/Type") == "/OBJR":
+                    out.append(f"[{node.Obj.T}]")
+                elif "/S" in node:
+                    walk(node.get("/K"))
+        walk(pdf.Root.StructTreeRoot.K)
+        return out
+
+
+LINES = [(72, 740, "Registration"), (72, 700, "Name:"), (96, 660, "I agree"), (72, 620, "Campus:")]
+FIELDS = [("campus", [140, 615, 300, 632]), ("agree", [80, 658, 92, 670]), ("name", [140, 695, 300, 712]),
+          ("submit", [72, 560, 140, 580])]
+
+
+def test_form_tags_the_tagger_left_at_the_end_move_after_their_labels(tmp_path):
+    path = _marked_form(tmp_path, LINES, FIELDS)
+    fixed, notes = tag_form_fields(path)
+    assert _reading(path) == ["Registration", "Name:", "[name]", "I agree", "[agree]", "Campus:", "[campus]", "[submit]"]
+    assert fixed == 4 and "Moved 4 form field(s)" in notes[0]
+    assert tag_form_fields(path) == (0, [])                     # a second run changes and says nothing
+
+
+def test_fields_after_the_same_words_go_left_to_right(tmp_path):
+    path = _marked_form(tmp_path, [(72, 700, "Seat?"), (96, 660, "Yes"), (176, 660, "No")],
+                        [("no", [160, 658, 172, 670]), ("yes", [80, 658, 92, 670])])
+    tag_form_fields(path)
+    assert _reading(path) == ["Seat?", "Yes", "No", "[yes]", "[no]"]
+
+
+def test_a_field_whose_words_are_in_a_table_cell_stays_where_it_is(tmp_path):
+    path = _marked_form(tmp_path, [(72, 700, "Amount")], [("amount", [140, 695, 300, 712])], kind="/TD")
+    assert tag_form_fields(path) == (0, [])
+    assert _reading(path) == ["Amount", "[amount]"]             # still at the end, not inside the cell
+
+
+def test_a_form_tagged_by_hand_keeps_its_order(tmp_path):
+    path = _marked_form(tmp_path, LINES, FIELDS)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:    # every field inside a paragraph, none loose
+        document = pdf.Root.StructTreeRoot.K
+        holder = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=document,
+                                                      K=pikepdf.Array([k for k in document.K if k.S == "/Form"])))
+        for form in holder.K:
+            form.P = holder
+        document.K = pikepdf.Array([k for k in document.K if k.S != "/Form"] + [holder])
+        pdf.save(path)
+    before = _reading(path)
+    assert tag_form_fields(path) == (0, [])
+    assert _reading(path) == before

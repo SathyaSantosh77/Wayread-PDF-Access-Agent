@@ -165,11 +165,78 @@ def _name(field, annot, tag, words):
         annot["/Contents"] = pikepdf.String(words)
 
 
+def _anchor(rect, pieces):
+    """The mcid of the nearest tagged text on the field's line or above it: text whose letters reach above the field's
+    bottom edge, the lowest of those; at the same height the last one drawn (highest mcid). None when there is none.
+    (The heights are the middles of the letters, so a label beside a box sits inside the box's height.)"""
+    bottom = min(rect[1], rect[3])
+    candidates = [(round(low), -mcid) for mcid, low, high, _ in pieces if high >= bottom]
+    return -min(candidates)[1] if candidates else None
+
+
+def _in_list_or_table(tag):
+    for _ in range(50):                                        # walk up to the root
+        if not isinstance(tag, pikepdf.Dictionary) or "/S" not in tag:
+            return False
+        if str(tag.S) in ("/Table", "/TR", "/TH", "/TD", "/L", "/LI", "/Lbl", "/LBody"):
+            return True
+        tag = tag.get("/P")
+    return False
+
+
+def _reading_order(tree, pieces, placed):
+    """Put each field's Form tag right after the tagged text it follows on the page (see _anchor), so Tab visits the
+    fields in the order they appear; fields after the same text go top to bottom, then left to right. The tagger
+    puts Form tags at the end of the document, so Tab otherwise jumps around. A tag whose text is in a table or
+    list, a Link or Form, or on a page with no tagged text, stays where it is. Only files where some Form tag sits
+    loose under the document (the tagger's sign) are touched: hand-tagged forms keep their order. Returns how many
+    tags moved."""
+    grouping = ("/Document", "/Part", "/Sect", "/Div", "/StructTreeRoot")
+    if not any(str(form.get("/P", {}).get("/S", form.get("/P", {}).get("/Type"))) in grouping for *_, form in placed):
+        return 0                                                # no field left loose: tagged by hand, keep its order
+    groups = {}
+    for number, page, annot, form in placed:
+        rect = [float(v) for v in annot.Rect]
+        mcid = _anchor(rect, pieces.get(number, []))
+        if mcid is None or "/StructParents" not in page.obj or int(page.obj.StructParents) not in tree:
+            continue
+        numbers = tree[int(page.obj.StructParents)]
+        parent = numbers[mcid] if isinstance(numbers, pikepdf.Array) and mcid < len(numbers) else None
+        if not isinstance(parent, pikepdf.Dictionary) or str(parent.get("/S")) in ("/Link", "/Form") or _in_list_or_table(parent):
+            continue
+        order = (-max(rect[1], rect[3]), min(rect[0], rect[2]))   # top to bottom, then left to right
+        groups.setdefault((parent.objgen, mcid), (parent, mcid, []))[2].append((order, form))
+    moved = 0
+    for parent, mcid, forms in groups.values():
+        wanted = [form for _, form in sorted(forms, key=lambda f: f[0])]
+        kids = _kids(parent)
+        at = next((i for i, kid in enumerate(kids) if kid == mcid or (isinstance(kid, pikepdf.Dictionary)
+                                                                       and kid.get("/MCID") == mcid)), None)
+        if at is None:
+            continue
+        after = [kid.objgen for kid in kids[at + 1:at + 1 + len(wanted)] if isinstance(kid, pikepdf.Dictionary)]
+        if after == [form.objgen for form in wanted]:
+            continue                                            # already in place
+        for form in wanted:                                     # take each out of where the tagger put it
+            old = form.get("/P")
+            if isinstance(old, pikepdf.Dictionary):
+                old["/K"] = pikepdf.Array([kid for kid in _kids(old)
+                                           if not (isinstance(kid, pikepdf.Dictionary) and kid.objgen == form.objgen)])
+        kids = _kids(parent)
+        at = next(i for i, kid in enumerate(kids) if kid == mcid or (isinstance(kid, pikepdf.Dictionary)
+                                                                      and kid.get("/MCID") == mcid))
+        parent["/K"] = pikepdf.Array(kids[:at + 1] + wanted + kids[at + 1:])
+        for form in wanted:
+            form["/P"] = parent
+        moved += len(wanted)
+    return moved
+
+
 def tag_form_fields(path):
     """Give each visible field that has no Form tag one, in reading order, and a description (TU) from its clear label
     when it has none. Returns (how many fields changed, notes for the log)."""
     pieces = _marked_content(path)
-    tagged, named, unnamed = 0, 0, []
+    tagged, named, unnamed, placed = 0, 0, [], []             # placed: (page index, page, widget, its Form tag)
     plumber = pdfplumber.open(path)                             # for the printed labels; closed before saving
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
         root = pdf.Root.get("/StructTreeRoot")
@@ -217,6 +284,7 @@ def tag_form_fields(path):
                     else:
                         unnamed.append(number + 1)
                 if tag is not None:
+                    placed.append((number, page, annot, tag))
                     continue                                    # already tagged
                 spot = _place(tree, page, annot, pieces.get(number, []))
                 if spot is None or str(spot[0].get("/S")) in ("/Link", "/Form"):
@@ -232,13 +300,15 @@ def tag_form_fields(path):
                 tree[key] = form
                 key += 1
                 tagged += 1
+                placed.append((number, page, annot, form))
         plumber.close()
-        if tagged or named:
+        moved = _reading_order(tree, pieces, placed)
+        if tagged or named or moved:
             root["/ParentTreeNextKey"] = key
             pdf.save(path)
-    notes = []
+    notes = [f"Moved {moved} form field(s) to their place in reading order, so Tab visits them as they appear."] if moved else []
     if unnamed and (tagged or named):                          # said once, in the round that changed something
         pages = ", ".join(str(p) for p in sorted(set(unnamed)))
         notes.append(f"{len(unnamed)} form field(s) have no description and no clear label next to them (pages {pages}); "
                      "a person needs to say what each is for.")
-    return tagged + named, notes
+    return tagged + named + moved, notes
