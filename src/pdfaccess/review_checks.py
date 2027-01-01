@@ -414,5 +414,31 @@ def checked_fields(path):
             "and check that the error message says clearly what to fix."]
 
 
+SUBMIT_WORDS = re.compile(r"submit|send|envoyer|soumettre|enviar|senden|absenden", re.IGNORECASE)
+
+
+def _submits(field):
+    holders = [field] + [kid for kid in field.get("/Kids", []) if isinstance(kid, pikepdf.Dictionary)]
+    for holder in holders:
+        action = holder.get("/A")
+        if isinstance(action, pikepdf.Dictionary) and action.get("/S") == "/SubmitForm":
+            return True
+        caption = holder.get("/MK", {}).get("/CA", "") if isinstance(holder.get("/MK"), pikepdf.Dictionary) else ""
+        if SUBMIT_WORDS.search(" ".join(str(holder.get(key, "")) for key in ("/T", "/TU")) + " " + str(caption)):
+            return True
+    return False
+
+
+def no_submit_button(path):
+    """A fillable form with no push button that submits it (a submit action, or Submit or Send in its name or caption)."""
+    with pikepdf.open(path) as pdf:
+        found = fields(pdf)
+        fillable = [f for f in found if not _is_pushbutton(f[1], f[2])]
+        if not fillable or any(_is_pushbutton(kind, flags) and _submits(field) for _, kind, flags, field, _ in found):
+            return []
+    return ["The form has no button that clearly submits it. A person should check that readers are told how to send "
+            "it, with a Submit button or plain instructions to print, save or email it."]
+
+
 CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links,
-          no_page_numbers, no_running_header, form_looks, checked_fields)
+          no_page_numbers, no_running_header, form_looks, checked_fields, no_submit_button)

@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import checked_fields, form_looks, hidden_links, large_decoration, no_page_numbers, no_running_header, tables_without_headers, two_column_pages, untagged_lists, vague_links
+from pdfaccess.review_checks import checked_fields, form_looks, hidden_links, large_decoration, no_page_numbers, no_running_header, no_submit_button, tables_without_headers, two_column_pages, untagged_lists, vague_links
 from tagged import build
 
 
@@ -177,3 +177,12 @@ def test_fields_with_a_rule_that_checks_what_is_typed_are_listed(tmp_path):
     lines = checked_fields(_form(tmp_path, [("amount", "/Tx", 0, rule), ("name", "/Tx", 0, {})]))
     assert lines and lines[0].startswith("1 form field(s) check what is typed: amount (page 1).")
     assert checked_fields(_form(tmp_path, [("name", "/Tx", 0, {})], name="plain.pdf")) == []
+
+
+def test_a_form_without_a_submit_button_is_reported(tmp_path):
+    assert no_submit_button(_form(tmp_path, [("name", "/Tx", 0, {}), ("reset", "/Btn", 65536, {})]))
+    send = {"A": pikepdf.Dictionary(S=pikepdf.Name.SubmitForm)}
+    assert no_submit_button(_form(tmp_path, [("name", "/Tx", 0, {}), ("b1", "/Btn", 65536, send)], name="a.pdf")) == []
+    caption = {"MK": pikepdf.Dictionary(CA=pikepdf.String("Submit"))}
+    assert no_submit_button(_form(tmp_path, [("name", "/Tx", 0, {}), ("b2", "/Btn", 65536, caption)], name="b.pdf")) == []
+    assert no_submit_button(build(tmp_path / "plain.pdf", [("P", "No form")])) == []
