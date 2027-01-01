@@ -9,6 +9,7 @@ import re
 import pdfplumber
 
 FRONT = 4                   # at most this many unnumbered pages (cover, blank) before the first number
+GAP = 30                    # points: a number this far from other words on its line stands on its own
 BAND = 0.1                  # the top and bottom tenth of the page, where headers and footers sit
 ROMAN = re.compile(r"^(?=[ivxlc]+$)c{0,3}(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$")
 ARABIC = re.compile(r"^\d{1,4}$")
@@ -38,8 +39,9 @@ def printed_numbers(path):
                     continue
                 text = word["text"].strip("-\u2013\u2014.|[]() ")
                 same_line = [w for w in words if abs(w["top"] - word["top"]) < 2 and w is not word]
-                alone = not same_line or all(w["text"].lower().strip(".:") in ("page", "p", "of", "-", "\u2013", "|")
-                                             or ARABIC.match(w["text"]) for w in same_line)
+                near = [w for w in same_line if w["x1"] > word["x0"] - GAP and w["x0"] < word["x1"] + GAP]
+                alone = not near or all(w["text"].lower().strip(".:") in ("page", "p", "of", "-", "\u2013", "|")
+                                             or ARABIC.match(w["text"]) for w in near)
                 line = " ".join(w["text"] for w in sorted(same_line + [word], key=lambda w: w["x0"]))
                 counted = re.search(r"\b(?:page\s+)?(\d{1,4})\s*(?:/|of)\s*\d{1,4}\b", line, re.IGNORECASE)
                 joined = re.fullmatch(r"(\d{1,4})/\d{1,4}", word["text"])

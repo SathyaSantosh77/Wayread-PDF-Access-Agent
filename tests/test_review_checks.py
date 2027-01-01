@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import hidden_links, large_decoration, tables_without_headers, two_column_pages, untagged_lists, vague_links
+from pdfaccess.review_checks import hidden_links, large_decoration, no_page_numbers, tables_without_headers, two_column_pages, untagged_lists, vague_links
 from tagged import build
 
 
@@ -134,3 +134,11 @@ def test_a_link_that_looks_like_plain_text_is_listed(tmp_path):
 def test_a_blue_or_underlined_link_is_not_listed(tmp_path):
     assert hidden_links(_styled_links(tmp_path, "blue")) == []
     assert hidden_links(_styled_links(tmp_path, "underlined")) == []
+
+
+def test_a_file_with_no_printed_page_numbers_is_reported(tmp_path):
+    from test_page_labels import _book
+    lines = no_page_numbers(_book(tmp_path, [None, None, None]))
+    assert lines and "No page numbers were found printed on the 3 pages" in lines[0]
+    assert no_page_numbers(_book(tmp_path, ["1", "2", "3"], name="n.pdf")) == []
+    assert no_page_numbers(_book(tmp_path, [None, None], name="short.pdf")) == []

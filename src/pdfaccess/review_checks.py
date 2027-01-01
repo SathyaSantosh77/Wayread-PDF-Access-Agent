@@ -298,4 +298,16 @@ def hidden_links(path):
             "A person should check that readers can see they are links."]
 
 
-CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links)
+def no_page_numbers(path):
+    """A file of three or more pages on which no page number is printed in the header or footer band, so a reader
+    cannot match "see page 12" to a page."""
+    from .page_numbers import printed_numbers
+    numbers = printed_numbers(path)
+    if len(numbers) < 3 or any(numbers):
+        return []
+    return [f"No page numbers were found printed on the {len(numbers)} pages. A person should check whether the pages "
+            "need printed numbers, so readers can find a page someone refers to."]
+
+
+CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links,
+          no_page_numbers)

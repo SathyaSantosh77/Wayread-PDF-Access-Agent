@@ -55,3 +55,16 @@ def test_a_cover_before_page_one_gets_an_empty_label_and_page_3_of_12_is_read(tm
     path = _book(tmp_path, [None, None, "i", "ii", "Report title 1 / 3", "Report title 2 / 3", "Report title 3 / 3"])
     page_labels({"working_pdf": path})
     assert labels(path) == ["", "", "i", "ii", "1", "2", "3"]
+
+
+def test_a_number_far_from_the_footer_words_counts_but_a_version_number_does_not(tmp_path):
+    from pdfaccess.page_numbers import printed_numbers
+    path = str(tmp_path / "f.pdf")
+    c = canvas.Canvas(path, pagesize=(612, 792))
+    c.drawString(90, 30, "Congressional Research Service")
+    c.drawString(520, 30, "4")
+    c.showPage()
+    c.drawString(90, 30, "IF12725 VERSION 1 NEW")
+    c.showPage()
+    c.save()
+    assert printed_numbers(path) == [{("D", 4)}, set()]
