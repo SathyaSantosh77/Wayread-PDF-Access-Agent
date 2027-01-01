@@ -1,5 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
-from pdfaccess.review_checks import tables_without_headers
+import pikepdf
+
+from pdfaccess.review_checks import large_decoration, tables_without_headers
 from tagged import build
 
 
@@ -24,3 +26,27 @@ def test_the_node_gathers_the_lines_and_survives_a_broken_file(tmp_path):
     broken = tmp_path / "broken.pdf"
     broken.write_bytes(b"not a pdf")
     assert review_checks({"working_pdf": str(broken)}) == {"checks": []}
+
+
+def _with_picture(marked, pages=1, size=200):
+    """A page design that draws one picture, inside an Artifact or inside a tagged Figure's marked content."""
+    def add(pdf):
+        image = pikepdf.Stream(pdf, b"\x80" * 3 * 4, Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=2,
+                               Height=2, ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8)
+        for number, page in enumerate(pdf.pages):
+            page.obj.Resources.XObject = pikepdf.Dictionary(Im1=image)
+            mark = b"/Figure <</MCID 9>> BDC" if marked else b"/Artifact BMC"
+            page.obj.Contents = pikepdf.Stream(pdf, page.obj.Contents.read_bytes() + b"\n" + mark
+                                               + b" q %d 0 0 %d 100 300 cm /Im1 Do Q EMC" % (size, size))
+    return add
+
+
+def test_a_larger_picture_marked_as_decoration_is_listed(tmp_path):
+    lines = large_decoration(build(tmp_path / "a.pdf", [("P", "Text")], extra=_with_picture(False)))
+    assert len(lines) == 1 and "1 larger picture(s) are treated as decoration" in lines[0] and "(page 1)" in lines[0]
+
+
+def test_tagged_small_and_repeated_pictures_are_not_listed(tmp_path):
+    assert large_decoration(build(tmp_path / "a.pdf", [("P", "Text")], extra=_with_picture(True))) == []
+    assert large_decoration(build(tmp_path / "b.pdf", [("P", "Text")], extra=_with_picture(False, size=40))) == []
+    assert large_decoration(build(tmp_path / "c.pdf", [("P", "Text")], pages=3, extra=_with_picture(False))) == []
