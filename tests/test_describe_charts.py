@@ -782,3 +782,10 @@ def test_not_a_chart_type_an_unreadable_table_and_a_skipped_page_are_stored(tmp_
     node.describe_charts(state_for(make_pdf(tmp_path / "c.pdf", [2], [1]), errors_db=db_path))
     assert _rows(db_path) == [("CH-101", 1, "SkippedByMatching", 1), ("CH-301", 3, "TableUnreadable", 1),
                               ("CH-401", 4, "NotAChartType", 2)]
+
+
+def test_an_ollama_http_error_is_stored_with_its_code(tmp_path, ask):
+    db_path = str(tmp_path / "errors.db")
+    ask.answers = [ModelUnavailable("Ollama answered with an error (code 500).", 500)]
+    node.describe_charts(state_for(make_pdf(tmp_path / "a.pdf", [1], [1]), errors_db=db_path))
+    assert _rows(db_path) == [("CH-201", 2, "OllamaHTTP500", 1)]

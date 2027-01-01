@@ -140,3 +140,10 @@ def test_unload_asks_ollama_to_let_go_of_the_model_now():
 
 def test_unload_never_raises_when_ollama_is_not_there():
     unload_model(host="http://127.0.0.1:9")
+
+
+def test_an_ollama_error_code_is_kept_on_the_error():
+    with FakeOllama(status=500, error="model runner crashed") as fake:
+        with pytest.raises(ModelUnavailable) as error:
+            ask_chart_data(IMAGE, host=fake.url)
+    assert error.value.code == 500

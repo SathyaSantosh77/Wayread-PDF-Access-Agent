@@ -289,6 +289,8 @@ def describe_charts(state):
                 word = "verified against the printed numbers" if data["verified"] else "described with estimated values"
                 notes_per_chart.append(f"Chart on page {picture['page']}: {word} ({data.get('verified_detail', '')}).")
         except ModelUnavailable as error:
+            if getattr(error, "code", None):            # Ollama answered with an HTTP error: keep its code
+                _error_id(state.get("errors_db"), STEP_MODEL, f"OllamaHTTP{error.code}")
             unavailable = error
             break                                    # the model is not there: do not try the other pictures
         except ModelTimeout:

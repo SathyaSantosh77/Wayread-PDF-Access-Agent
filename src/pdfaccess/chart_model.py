@@ -44,7 +44,12 @@ def _context_sizes(image_bytes):
 
 
 class ModelUnavailable(Exception):
-    """Ollama is not running, or does not have the requested model."""
+    """Ollama is not running, or does not have the requested model. `code` is Ollama's HTTP error code when it
+    answered with one (for example 500), else None."""
+
+    def __init__(self, message="", code=None):
+        super().__init__(message)
+        self.code = code
 
 
 class ModelTimeout(Exception):
@@ -136,7 +141,7 @@ def ask_chart_data(image_bytes, model=DEFAULT_MODEL, host="http://localhost:1143
                 ) from error
             if error.code == 400 and "context" in error.read().decode(errors="replace"):
                 continue                               # too big for this room: try the next size
-            raise ModelUnavailable(f"Ollama answered with an error (code {error.code}).") from error
+            raise ModelUnavailable(f"Ollama answered with an error (code {error.code}).", error.code) from error
         except TimeoutError as error:                  # Ollama is there, but this answer took longer than the timeout
             raise ModelTimeout(f"The model did not answer within {timeout} seconds.") from error
         except (urllib.error.URLError, ConnectionError, OSError) as error:
