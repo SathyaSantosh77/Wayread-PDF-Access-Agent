@@ -165,17 +165,23 @@ def _bar_series(rects):
     return charts
 
 
+def _dash(shape):
+    """A line's dash pattern as a tuple, () for a solid line; some files give no dash setting at all."""
+    dash = shape.get("dash")
+    return tuple(dash[0]) if dash and isinstance(dash[0], (list, tuple)) else ()
+
+
 def _line_series(lines, curves):
     """The colours of line series that share a dash: a solid and a dashed line can be told apart without colour,
     so only lines drawn the same way are compared. A series is a colour with 2 or more slanted pieces."""
     pieces = {}
     for line in lines:
         if abs(line["x1"] - line["x0"]) > 2 and abs(line["bottom"] - line["top"]) > 2:
-            key = (_colour(line.get("stroking_color")), tuple(line.get("dash", ([], 0))[0]))
+            key = (_colour(line.get("stroking_color")), _dash(line))
             pieces[key] = pieces.get(key, 0) + 1
     for curve in curves:                                          # a line drawn as one path of several pieces
         if not curve.get("fill") and curve["width"] > 2 and curve["height"] > 2:
-            key = (_colour(curve.get("stroking_color")), tuple(curve.get("dash", ([], 0))[0]))
+            key = (_colour(curve.get("stroking_color")), _dash(curve))
             pieces[key] = pieces.get(key, 0) + max(len(curve.get("pts", [])) - 1, 1)
     by_dash = {}
     for (colour, dash), count in pieces.items():
