@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import hidden_links, large_decoration, no_page_numbers, no_running_header, tables_without_headers, two_column_pages, untagged_lists, vague_links
+from pdfaccess.review_checks import form_looks, hidden_links, large_decoration, no_page_numbers, no_running_header, tables_without_headers, two_column_pages, untagged_lists, vague_links
 from tagged import build
 
 
@@ -150,3 +150,23 @@ def test_a_long_file_with_no_running_header_or_footer_is_reported(tmp_path):
     assert lines and "The 11 pages have no header or footer that repeats" in lines[0]
     assert no_running_header(_book(tmp_path, [f"Annual report page {n}" for n in range(1, 12)], name="f.pdf")) == []
     assert no_running_header(_book(tmp_path, [None] * 10, name="short.pdf")) == []
+
+
+def _form(tmp_path, items, name="form.pdf"):
+    """items: (name, FT, flags, extra keys) per field, each with one widget on page 1."""
+    def add(pdf):
+        widgets = []
+        for field_name, kind, flags, extra in items:
+            widget = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Widget,
+                                                          FT=pikepdf.Name(kind), T=pikepdf.String(field_name), Ff=flags,
+                                                          Rect=[100, 100, 200, 120], **extra))
+            widgets.append(widget)
+        pdf.pages[0].obj.Annots = pikepdf.Array(widgets)
+        pdf.Root.AcroForm = pikepdf.Dictionary(Fields=pikepdf.Array(widgets))
+    return build(tmp_path / name, [("P", "A form")], extra=add)
+
+
+def test_a_form_gets_a_line_about_how_its_fields_look_and_a_plain_file_does_not(tmp_path):
+    lines = form_looks(_form(tmp_path, [("name", "/Tx", 0, {}), ("agree", "/Btn", 0, {}), ("go", "/Btn", 65536, {})]))
+    assert lines and lines[0].startswith("The file has 2 form field(s).")
+    assert form_looks(build(tmp_path / "plain.pdf", [("P", "No form")])) == []

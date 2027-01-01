@@ -340,5 +340,62 @@ def no_running_header(path):
             "a running title or page number would help readers know where they are."]
 
 
+def fields(pdf):
+    """Every form field that holds a value (the last level of the field tree), as (full name, type, flags, field,
+    pages of its widgets)."""
+    page_of = {}
+    for number, page in enumerate(pdf.pages, start=1):
+        for annot in page.obj.get("/Annots", []):
+            if isinstance(annot, pikepdf.Dictionary):
+                page_of[annot.objgen] = number
+    found, seen = [], set()
+
+    def walk(field, name, kind, flags):
+        if not isinstance(field, pikepdf.Dictionary) or field.objgen in seen:
+            return
+        seen.add(field.objgen)
+        part = str(field.get("/T", ""))
+        name = f"{name}.{part}" if name and part else name or part
+        kind = str(field.get("/FT", kind or ""))
+        flags = int(field.get("/Ff", flags or 0))
+        kids = [kid for kid in field.get("/Kids", []) if isinstance(kid, pikepdf.Dictionary)]
+        named = [kid for kid in kids if "/T" in kid]
+        if named:
+            for kid in named:
+                walk(kid, name, kind, flags)
+            return
+        widgets = [w for w in (kids or [field]) if not int(w.get("/F", 0)) & 2 and _area(w) > 0]
+        if not widgets:
+            return                                          # hidden or of no size, like an invisible signature
+        found.append((name, kind, flags, field, sorted({page_of.get(w.objgen) for w in widgets} - {None})))
+
+    for field in pdf.Root.get("/AcroForm", {}).get("/Fields", []):
+        walk(field, "", None, None)
+    return found
+
+
+def _area(widget):
+    try:
+        x0, y0, x1, y1 = [float(v) for v in widget.Rect]
+    except (AttributeError, ValueError, TypeError):
+        return 0
+    return abs(x1 - x0) * abs(y1 - y0)
+
+
+def _is_pushbutton(kind, flags):
+    return kind == "/Btn" and bool(flags & 65536)
+
+
+def form_looks(path):
+    """A form is there: how its fields look (a visible focus, labels that stay visible, enough contrast) can only be
+    checked by looking at it."""
+    with pikepdf.open(path) as pdf:
+        count = sum(1 for _, kind, flags, *_ in fields(pdf) if not _is_pushbutton(kind, flags))
+    if not count:
+        return []
+    return [f"The file has {count} form field(s). A person should check how they look and behave when filled in: that "
+            "the field in focus can be seen, that each label stays visible, and that the borders and text are easy to see."]
+
+
 CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links,
-          no_page_numbers, no_running_header)
+          no_page_numbers, no_running_header, form_looks)
