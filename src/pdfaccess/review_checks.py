@@ -309,5 +309,36 @@ def no_page_numbers(path):
             "need printed numbers, so readers can find a page someone refers to."]
 
 
+def _band_lines(page):
+    """The text lines in the top and bottom tenth of a page, with digits taken out (page numbers change)."""
+    height = float(page.height)
+    lines = {}
+    for word in page.extract_words():
+        if 0.1 * height < word["top"] and word["bottom"] < 0.9 * height:
+            continue
+        lines.setdefault(("top" if word["top"] < height / 2 else "bottom", round(word["top"] / 4)), []).append(word["text"])
+    return {(side, re.sub(r"\d+", "#", " ".join(words))) for (side, _), words in lines.items()}
+
+
+def no_running_header(path):
+    """A document over 10 pages with no header or footer that repeats from page to page (a title, a chapter name or a
+    page number), which helps a reader know where they are."""
+    with pdfplumber.open(path) as pdf:
+        if len(pdf.pages) <= 10:
+            return []
+        counts = {}
+        for page in pdf.pages:
+            for line in _band_lines(page):
+                counts[line] = counts.get(line, 0) + 1
+        pages = len(pdf.pages)
+    if any(count >= 0.3 * pages for count in counts.values()):
+        return []
+    from .page_numbers import printed_numbers                  # a page number alone is a running footer too
+    if sum(1 for here in printed_numbers(path) if here) >= 0.3 * pages:
+        return []
+    return [f"The {pages} pages have no header or footer that repeats from page to page. A person should check whether "
+            "a running title or page number would help readers know where they are."]
+
+
 CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links,
-          no_page_numbers)
+          no_page_numbers, no_running_header)

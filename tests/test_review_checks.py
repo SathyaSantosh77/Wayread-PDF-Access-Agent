@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import hidden_links, large_decoration, no_page_numbers, tables_without_headers, two_column_pages, untagged_lists, vague_links
+from pdfaccess.review_checks import hidden_links, large_decoration, no_page_numbers, no_running_header, tables_without_headers, two_column_pages, untagged_lists, vague_links
 from tagged import build
 
 
@@ -142,3 +142,11 @@ def test_a_file_with_no_printed_page_numbers_is_reported(tmp_path):
     assert lines and "No page numbers were found printed on the 3 pages" in lines[0]
     assert no_page_numbers(_book(tmp_path, ["1", "2", "3"], name="n.pdf")) == []
     assert no_page_numbers(_book(tmp_path, [None, None], name="short.pdf")) == []
+
+
+def test_a_long_file_with_no_running_header_or_footer_is_reported(tmp_path):
+    from test_page_labels import _book
+    lines = no_running_header(_book(tmp_path, [None] * 11))
+    assert lines and "The 11 pages have no header or footer that repeats" in lines[0]
+    assert no_running_header(_book(tmp_path, [f"Annual report page {n}" for n in range(1, 12)], name="f.pdf")) == []
+    assert no_running_header(_book(tmp_path, [None] * 10, name="short.pdf")) == []
