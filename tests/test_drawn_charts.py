@@ -177,3 +177,26 @@ def test_the_inspect_step_reports_colour_only_charts_as_an_issue(tmp_path):
 def test_a_text_page_gets_no_colour_only_issue(tmp_path):
     result = inspect_pdf({"input_path": pdf_with(tmp_path / "a.pdf", text_page), "work_dir": str(tmp_path / "work")})
     assert result["colour_only_chart_pages"] == []
+
+
+def test_table_cells_and_bullet_dots_holding_text_are_not_a_drawn_chart(tmp_path):
+    def cards(c):                                  # shaded cells of different widths with words, and bullet dots
+        for row in range(4):
+            for x, width in ((72, 64), (140, 320), (465, 100)):
+                c.setFillColor(colors.HexColor("#e8eef5"))
+                c.rect(x, 600 - row * 30, width, 21, fill=1, stroke=0)
+                c.setFillColor(colors.black)
+                c.drawString(x + 4, 606 - row * 30, "Success criterion text")
+            c.circle(80, 400 - row * 16, 1.5, fill=1, stroke=0)
+            c.drawString(90, 397 - row * 16, "A bullet point")
+    assert find_drawn_charts(pdf_with(tmp_path / "a.pdf", cards)) == []
+
+
+def test_a_bar_chart_with_its_values_written_on_the_bars_is_still_found(tmp_path):
+    def labelled(c):
+        for i, h in enumerate([120, 200, 80, 160]):
+            c.setFillColor(colors.steelblue)
+            c.rect(100 + i * 60, 300, 40, h, fill=1, stroke=0)
+            c.setFillColor(colors.white)
+            c.drawString(108 + i * 60, 300 + h - 14, f"{h / 10:.1f}%")
+    assert find_drawn_charts(pdf_with(tmp_path / "a.pdf", labelled)) == [1]

@@ -89,13 +89,29 @@ def find_drawn_charts(path):
       bars   = 3 or more filled rectangles of the same width but different heights (or the other way round)
       slices = 3 or more filled curves (pie and donut slices)
       lines  = 5 or more slanted line segments (a line chart; tables only use straight lines)
+    A box that holds a word which is not a number is a table cell, card or badge, not a bar or slice, so it is
+    left out first (a bar may still carry its value, e.g. "42" or "17.5%"). Bars named by a word written inside
+    them are missed for now.
     """
     pages = []
     with pdfplumber.open(path) as pdf:
         for number, page in enumerate(pdf.pages, start=1):
-            if _looks_like_bars(page.rects) or _looks_like_slices(page.curves) or _looks_like_lines(page.lines):
+            words = [w for w in page.extract_words() if not _is_number(w["text"])]
+            rects = [rect for rect in page.rects if not _holds_a_word(rect, words)]
+            curves = [curve for curve in page.curves if not _holds_a_word(curve, words)]
+            if _looks_like_bars(rects) or _looks_like_slices(curves) or _looks_like_lines(page.lines):
                 pages.append(number)
     return pages
+
+
+def _is_number(text):
+    return text.strip("%$€£¥()+-").replace(",", "").replace(".", "", 1).isdigit()
+
+
+def _holds_a_word(box, words):
+    """True when the middle of one of the words lies inside the box."""
+    return any(box["x0"] <= (w["x0"] + w["x1"]) / 2 <= box["x1"] and box["top"] <= (w["top"] + w["bottom"]) / 2 <= box["bottom"]
+               for w in words)
 
 
 def colour_only_charts(path, pages):
@@ -180,7 +196,8 @@ def _looks_like_bars(rects):
 
 
 def _looks_like_slices(curves):
-    return sum(1 for curve in curves if curve.get("fill")) >= 3
+    """Bullet dots (a few points wide) are filled curves too, so a slice must be over 5 points each way."""
+    return sum(1 for curve in curves if curve.get("fill") and min(curve["width"], curve["height"]) > 5) >= 3
 
 
 def _looks_like_lines(lines):
