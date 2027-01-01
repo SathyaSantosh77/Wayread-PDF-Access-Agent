@@ -12,6 +12,7 @@ The slow stage (describe_charts, a local vision model) runs once, after validati
 from langgraph.graph import END, START, StateGraph
 
 from .nodes.apply_fixers import apply_fixers
+from .nodes.captions import caption_alts
 from .nodes.carry_over import carry_over
 from .nodes.coverage import coverage
 from .nodes.describe_charts import describe_charts
@@ -79,7 +80,7 @@ def build_graph():
     graph = StateGraph(AgentState)
     for name, node in [("inspect", inspect_pdf), ("coverage", coverage), ("ocr", ocr), ("tag", tag), ("carry_over", carry_over), ("solve", solve),
                        ("apply_fixers", apply_fixers), ("describe_charts", describe_charts),
-                       ("review_checks", review_checks), ("report", report)]:
+                       ("caption_alts", caption_alts), ("review_checks", review_checks), ("report", report)]:
         graph.add_node(name, node)
     graph.add_edge(START, "inspect")
     graph.add_edge("inspect", "coverage")       # measures how well the original is already tagged
@@ -89,7 +90,8 @@ def build_graph():
     graph.add_edge("carry_over", "solve")
     graph.add_conditional_edges("solve", route_after_validate, {"repair": "apply_fixers", "report": "describe_charts"})   # "report" = we are done repairing; the last two steps follow
     graph.add_edge("apply_fixers", "solve")
-    graph.add_edge("describe_charts", "review_checks")   # report-only checks on the finished file
+    graph.add_edge("describe_charts", "caption_alts")    # pictures still undescribed point to a describing caption
+    graph.add_edge("caption_alts", "review_checks")      # report-only checks on the finished file
     graph.add_edge("review_checks", "report")
     graph.add_edge("report", END)
     return graph.compile()

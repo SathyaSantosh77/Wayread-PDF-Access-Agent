@@ -339,7 +339,7 @@ def test_the_node_is_part_of_the_graph_after_validation():
     names = set(graph.nodes)
     assert "describe_charts" in names
     edges = {(e.source, e.target) for e in graph.edges}
-    assert ("describe_charts", "review_checks") in edges and ("review_checks", "report") in edges
+    assert ("describe_charts", "caption_alts") in edges and ("caption_alts", "review_checks") in edges and ("review_checks", "report") in edges
     assert ("solve", "describe_charts") in edges   # solve ends with validate
 
 

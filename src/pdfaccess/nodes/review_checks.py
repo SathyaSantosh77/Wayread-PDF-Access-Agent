@@ -6,7 +6,7 @@ from ..review_checks import CHECKS
 
 
 def review_checks(state):
-    lines = []
+    lines = list(state.get("checks", []))                 # lines an earlier step already added
     for check in CHECKS:
         try:
             lines.extend(check(state["working_pdf"]))
