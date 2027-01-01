@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import large_decoration, tables_without_headers
+from pdfaccess.review_checks import large_decoration, tables_without_headers, untagged_lists
 from tagged import build
 
 
@@ -50,3 +50,16 @@ def test_tagged_small_and_repeated_pictures_are_not_listed(tmp_path):
     assert large_decoration(build(tmp_path / "a.pdf", [("P", "Text")], extra=_with_picture(True))) == []
     assert large_decoration(build(tmp_path / "b.pdf", [("P", "Text")], extra=_with_picture(False, size=40))) == []
     assert large_decoration(build(tmp_path / "c.pdf", [("P", "Text")], pages=3, extra=_with_picture(False))) == []
+
+
+def test_bulleted_lines_outside_a_list_are_listed_once_per_group(tmp_path):
+    path = build(tmp_path / "a.pdf", [("P", "Intro text"), ("P", "- apples"), ("P", "- pears"),
+                                      ("P", "Middle"), ("P", "1. first", 2), ("P", "2. second", 2), ("P", "3. third", 2)], pages=2)
+    lines = untagged_lists(path)
+    assert len(lines) == 1 and "2 group(s)" in lines[0] and "(pages 1, 2)" in lines[0]
+
+
+def test_a_real_list_or_a_single_numbered_line_is_not_listed(tmp_path):
+    real = [("L", [("LI", [("LBody", "\u2022 apples")]), ("LI", [("LBody", "\u2022 pears")])])]
+    assert untagged_lists(build(tmp_path / "a.pdf", real)) == []
+    assert untagged_lists(build(tmp_path / "b.pdf", [("P", "1. Only one numbered line"), ("P", "Ordinary text")])) == []

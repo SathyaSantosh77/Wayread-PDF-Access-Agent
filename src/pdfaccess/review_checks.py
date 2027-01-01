@@ -2,6 +2,8 @@
 "Please check" part. They never change the file, and they are worded as things for a person to look at, because
 each one can be wrong on an unusual file.
 """
+import re
+
 import pdfplumber
 import pikepdf
 
@@ -43,6 +45,40 @@ def tags(pdf):
 
     walk(tree.get("/K"), (), None)
     return found
+
+
+def _marks(node):
+    """(page object or None, mcid) of the marked content a tag holds directly, not through child tags."""
+    kids = node.get("/K")
+    kids = list(kids) if isinstance(kids, pikepdf.Array) else [kids]
+    out = []
+    for kid in kids:
+        if isinstance(kid, int):
+            out.append((node.get("/Pg"), int(kid)))
+        elif isinstance(kid, pikepdf.Dictionary) and "/MCID" in kid and "/S" not in kid:
+            out.append((kid.get("/Pg", node.get("/Pg")), int(kid.MCID)))
+    return out
+
+
+def tag_texts(path):
+    """Tags that hold text directly, in reading order: [(kind, kinds above, page, text)]."""
+    chars = {}
+    with pdfplumber.open(path) as plumber:
+        for number, page in enumerate(plumber.pages, start=1):
+            for char in page.chars:
+                if char.get("mcid") is not None:
+                    chars.setdefault((number, char["mcid"]), []).append(char["text"])
+    out = []
+    with pikepdf.open(path) as pdf:
+        page_numbers = {page.objgen: number for number, page in enumerate(pdf.pages, start=1)}
+        for node, kind, above, page in tags(pdf):
+            marks = _marks(node)
+            if not marks:
+                continue
+            text = "".join("".join(chars.get((page_numbers.get(pg.objgen, page) if isinstance(pg, pikepdf.Dictionary)
+                                              else page, mcid), [])) for pg, mcid in marks)
+            out.append((kind, above, page, " ".join(text.split())))
+    return out
 
 
 def pages_text(pages):
@@ -97,4 +133,43 @@ def large_decoration(path):
             f"({pages_text(pages)}). A person should check whether any of them shows something a reader needs."]
 
 
-CHECKS = (tables_without_headers, large_decoration)
+BULLET = re.compile(r"^(?P<mark>[\u2022\u25e6\u25aa\u25ab\u25cf\u25cb\u25a0\u25a1\u2023\u2043\u2013\u2014*-]"
+                    r"|\d{1,2}[.)]|\(\d{1,2}\)|\(?[a-z][.)])\s+\S")
+
+
+def _bullet_kind(text):
+    found = BULLET.match(text)
+    if not found:
+        return None
+    mark = found.group("mark")
+    digits = re.sub(r"\D", "", mark)
+    return int(digits) if digits else "letter" if mark[-1] in ".)" else mark
+
+
+def _follows(marker, last):
+    """Numbers must count up by one (1, 2, 3), so footnote numbers or a year at the start of a line do not make a list."""
+    if isinstance(marker, int):
+        return isinstance(last, int) and marker == last + 1
+    return marker is not None and marker == last
+
+
+def untagged_lists(path):
+    """Two or more paragraphs in a row that start with the same kind of bullet, number or letter, outside any list
+    tag: a screen reader then does not say "list of 3 items"."""
+    pages, run, last = [], [], None
+    for kind, above, page, text in tag_texts(path) + [("", (), None, "")]:
+        marker = _bullet_kind(text) if kind == "/P" and not {"/L", "/LI", "/LBody", "/Table"} & set(above) else None
+        if _follows(marker, last):
+            run.append(page)
+            last = marker
+            continue
+        if len(run) >= 2:
+            pages.append(run[0])
+        run, last = ([page], marker) if marker is not None else ([], None)
+    if not pages:
+        return []
+    return [f"{len(pages)} group(s) of bulleted or numbered lines are not tagged as a list, so a screen reader does not "
+            f"say how many items there are ({pages_text(pages)}). A person should check them."]
+
+
+CHECKS = (tables_without_headers, large_decoration, untagged_lists)
