@@ -132,7 +132,7 @@ def _build_parser():
                                                 "(with no picture number, list the pictures)")
     describe.add_argument("pdf")
     describe.add_argument("--picture", type=int, help="the picture's number, as the list shows it")
-    describe.add_argument("text", nargs="?", help="the description, in quotes")
+    describe.add_argument("--text", help="the description, in quotes")
     sub.add_parser("install-right-click", help="add 'Make accessible' to the right-click menu of PDF files (Windows)")
     sub.add_parser("uninstall-right-click", help="remove the right-click item (Windows)")
     return parser
@@ -188,7 +188,7 @@ def _describe(args):
         print(f"There is no picture {args.picture}. The file has {len(figures)} tagged picture(s).")
         return 1
     if not (args.text or "").strip():
-        print("Give the description in quotes after the picture number.")
+        print('Give the description with --text "your words".')
         return 1
     figure = figures[args.picture - 1]
     try:
