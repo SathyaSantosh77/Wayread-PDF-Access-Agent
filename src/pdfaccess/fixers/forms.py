@@ -16,6 +16,7 @@ import pikepdf
 from .links import _marked_content, _place
 
 GAP = 30                                                       # a label this close (points) counts as the field's label
+WORD_GAP = 12                                                  # words of one label are closer than this (points)
 # The buttons the LaTeX animate package draws under an animation are icons with fixed names such as "0.PlayRight"
 # (animation 0). Only these exact names get words; any other button with no description is listed for a person.
 ANIMATE_BUTTONS = {"EndLeft": "Go to first frame", "StepLeft": "Step back one frame", "PlayLeft": "Play backwards",
@@ -109,12 +110,24 @@ def split_form_tags(path):
     return fixed
 
 
-def _label(page, rect):
-    """The words printed just left of the field on its line, else the line just above it, when clear; else None."""
+def _label(page, rect, right_first=False):
+    """The words printed just left of the field on its line, else the line just above it, when clear; else None.
+    A check box is labelled on its right ("[x] I agree"), so with right_first the words just right of it come first."""
     x0, y0, x1, y1 = rect
     height = page.height
     top, bottom = height - y1, height - y0                      # pdfplumber measures from the top
     words = page.extract_words()
+    if right_first:
+        right = sorted((w for w in words if w["x0"] >= x1 - 1
+                        and abs((w["top"] + w["bottom"]) / 2 - (top + bottom) / 2) < (bottom - top) / 2 + 2),
+                       key=lambda w: w["x0"])
+        if right and right[0]["x0"] - x1 < GAP:
+            run = [right[0]]
+            for word in right[1:]:                              # stop at a wide gap: the next field's label
+                if word["x0"] - run[-1]["x1"] > WORD_GAP:
+                    break
+                run.append(word)
+            return " ".join(w["text"] for w in run).strip(" :")
     left = [w for w in words if w["x1"] <= x0 and x0 - w["x1"] < GAP + 200
             and abs((w["top"] + w["bottom"]) / 2 - (top + bottom) / 2) < (bottom - top) / 2 + 2]
     if left:
@@ -123,6 +136,15 @@ def _label(page, rect):
             return " ".join(w["text"] for w in line).strip(" :")
     above = [w for w in words if 0 <= top - w["bottom"] < GAP / 2 and w["x0"] < x1 and w["x1"] > x0]
     return " ".join(w["text"] for w in sorted(above, key=lambda w: w["x0"])).strip(" :") or None
+
+
+def _field_type(field):
+    """/Tx, /Btn, /Ch or /Sig, from the field or the nearest parent that has it; None when no level says."""
+    while isinstance(field, pikepdf.Dictionary):
+        if "/FT" in field:
+            return str(field.FT)
+        field = field.get("/Parent")
+    return None
 
 
 def tag_form_fields(path):
@@ -148,7 +170,11 @@ def tag_form_fields(path):
                 field = annot if "/T" in annot else annot.get("/Parent", annot)
                 tag = tree[int(annot.StructParent)] if int(annot.get("/StructParent", -1)) in known else None
                 described = str(field.get("/TU", "")).strip() or (tag is not None and str(tag.get("/Alt", "")).strip())
-                pushbutton = int(field.get("/Ff", 0)) & 65536            # its label is drawn on the button itself
+                field_type = _field_type(annot)
+                ff = int(field.get("/Ff", 0))
+                pushbutton = ff & 65536                                  # its label is drawn on the button itself
+                checkbox = field_type == "/Btn" and not ff & 65536 and not ff & 32768
+                radio = field_type == "/Btn" and bool(ff & 32768)
                 if not described and pushbutton:
                     word = _animate_word(str(field.get("/T", "")))
                     if word:
@@ -156,8 +182,10 @@ def tag_form_fields(path):
                         named += 1
                     else:
                         unnamed.append(number + 1)
+                elif not described and radio:                   # the word beside one button names that option, not
+                    unnamed.append(number + 1)                  # the question all the buttons share, so a person says
                 elif not described:                             # never replaces a description the field already has
-                    label = _label(plumber.pages[number], [float(v) for v in annot.Rect])
+                    label = _label(plumber.pages[number], [float(v) for v in annot.Rect], right_first=checkbox)
                     if label:
                         field["/TU"] = pikepdf.String(label)
                         named += 1

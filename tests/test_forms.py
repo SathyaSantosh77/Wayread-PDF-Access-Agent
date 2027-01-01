@@ -1,7 +1,7 @@
 """Tests for the form field fixers. The PDFs are built here, so no sample file is needed."""
 import pikepdf
 
-from pdfaccess.fixers.forms import split_form_tags, tag_form_fields
+from pdfaccess.fixers.forms import _field_type, split_form_tags, tag_form_fields
 
 TEXT = b"BT /F1 12 Tf 72 700 Td (Last name) Tj ET /P <</MCID 0>> BDC BT /F1 12 Tf 72 650 Td (Spouse) Tj ET EMC"
 
@@ -92,3 +92,77 @@ def test_animation_buttons_get_words_only_for_their_exact_names(tmp_path):
         assert [str(w.get("/TU", "")) for w in pdf.pages[0].Annots] == [
             "Play", "Step back one frame", "Animation 1", "Animation 1", "", ""]
     assert "2 form field(s) have no description" in notes[0]
+
+
+def _buttons(tmp_path, words, fields):
+    """A page with words [(x, y, text)] and untagged fields [(rect, FT, flags)], each field its own widget;
+    a flag of 32768 makes one radio group whose kids are those widgets."""
+    pdf = pikepdf.new()
+    pdf.add_blank_page(page_size=(612, 792))
+    page = pdf.pages[0]
+    page.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=pikepdf.Dictionary(
+        Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica)))
+    page.Contents = pdf.make_stream(b" ".join(b"BT /F1 12 Tf %d %d Td (%s) Tj ET" % (x, y, text.encode())
+                                              for x, y, text in words))
+    widgets, group = [], None
+    for i, (rect, kind, flags) in enumerate(fields):
+        widget = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Widget, Rect=rect))
+        if flags & 32768:                                          # radio: type, flags and name live on the group
+            if group is None:
+                group = pdf.make_indirect(pikepdf.Dictionary(FT=pikepdf.Name(kind), Ff=flags, T=pikepdf.String("choice"),
+                                                             Kids=pikepdf.Array()))
+            group.Kids.append(widget)
+            widget.Parent = group
+        else:
+            widget.FT, widget.Ff, widget.T = pikepdf.Name(kind), flags, pikepdf.String(f"f{i}")
+        widgets.append(widget)
+    page.Annots = pikepdf.Array(widgets)
+    document = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document,
+                                                    K=pikepdf.Array()))
+    root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot, K=document,
+                                                ParentTree=pdf.make_indirect(pikepdf.Dictionary(Nums=pikepdf.Array())),
+                                                ParentTreeNextKey=0))
+    document.P = root
+    pdf.Root.StructTreeRoot = root
+    pdf.Root.AcroForm = pikepdf.Dictionary(Fields=pikepdf.Array([group] if group else widgets))
+    path = str(tmp_path / "b.pdf")
+    pdf.save(path)
+    return path
+
+
+def _descriptions(path):
+    with pikepdf.open(path) as pdf:
+        return [str(w.get("/TU", w.get("/Parent", {}).get("/TU", ""))) for w in pdf.pages[0].Annots]
+
+
+def test_a_check_box_is_named_by_the_words_on_its_right(tmp_path):
+    path = _buttons(tmp_path, [(40, 702, "Terms"), (96, 702, "I agree"), (300, 702, "Newsletter")],
+                    [([80, 700, 92, 712], "/Btn", 0)])
+    tag_form_fields(path)
+    assert _descriptions(path) == ["I agree"]                   # not "Terms" on its left, not the far-off word
+
+
+def test_a_check_box_with_a_label_only_on_its_left_still_gets_it(tmp_path):
+    path = _buttons(tmp_path, [(40, 702, "Married")], [([100, 700, 112, 712], "/Btn", 0)])
+    tag_form_fields(path)
+    assert _descriptions(path) == ["Married"]
+
+
+def test_a_text_box_still_takes_the_words_on_its_left(tmp_path):
+    path = _buttons(tmp_path, [(40, 702, "City"), (260, 702, "Province")], [([80, 698, 250, 714], "/Tx", 0)])
+    tag_form_fields(path)
+    assert _descriptions(path) == ["City"]
+
+
+def test_a_radio_group_is_not_named_after_one_of_its_options(tmp_path):
+    path = _buttons(tmp_path, [(96, 702, "Yes"), (176, 702, "No")],
+                    [([80, 700, 92, 712], "/Btn", 32768), ([160, 700, 172, 712], "/Btn", 32768)])
+    fixed, notes = tag_form_fields(path)
+    assert _descriptions(path) == ["", ""]
+    assert "2 form field(s) have no description" in notes[0]
+
+
+def test_the_field_type_is_found_on_a_parent_field(tmp_path):
+    parent = pikepdf.Dictionary(FT=pikepdf.Name.Btn)
+    assert _field_type(pikepdf.Dictionary(Parent=pikepdf.Dictionary(Parent=parent))) == "/Btn"
+    assert _field_type(pikepdf.Dictionary()) is None
