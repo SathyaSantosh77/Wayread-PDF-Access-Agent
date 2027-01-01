@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import checked_fields, form_looks, hidden_links, large_decoration, no_page_numbers, no_running_header, no_submit_button, tables_without_headers, two_column_pages, untagged_lists, vague_links
+from pdfaccess.review_checks import checked_fields, form_looks, hidden_links, large_decoration, no_page_numbers, no_running_header, no_submit_button, tables_without_headers, two_column_pages, undefined_acronyms, untagged_lists, vague_links
 from tagged import build
 
 
@@ -186,3 +186,25 @@ def test_a_form_without_a_submit_button_is_reported(tmp_path):
     caption = {"MK": pikepdf.Dictionary(CA=pikepdf.String("Submit"))}
     assert no_submit_button(_form(tmp_path, [("name", "/Tx", 0, {}), ("b2", "/Btn", 65536, caption)], name="b.pdf")) == []
     assert no_submit_button(build(tmp_path / "plain.pdf", [("P", "No form")])) == []
+
+
+def _english(pdf):
+    pdf.Root.Lang = pikepdf.String("en-CA")
+
+
+def test_an_acronym_never_written_out_is_listed_and_a_spelled_out_one_is_not(tmp_path):
+    alone = build(tmp_path / "a.pdf", [("P", "Apply to ESDC before June."), ("P", "ESDC will answer by mail.")], extra=_english)
+    lines = undefined_acronyms(alone)
+    assert lines and "ESDC (page 1)" in lines[0]
+    spelled = build(tmp_path / "b.pdf", [("P", "Employment and Social Development Canada (ESDC) runs it."),
+                                         ("P", "ESDC will answer by mail.")], extra=_english)
+    assert undefined_acronyms(spelled) == []
+
+
+def test_known_acronyms_headings_in_capitals_and_other_languages_are_left_out(tmp_path):
+    known = build(tmp_path / "a.pdf", [("P", "Save the PDF file."), ("P", "The PDF opens.")], extra=_english)
+    assert undefined_acronyms(known) == []
+    banner = build(tmp_path / "b.pdf", [("P", "ANNUAL REPORT SUMMARY"), ("P", "ANNUAL REPORT SUMMARY")], extra=_english)
+    assert undefined_acronyms(banner) == []
+    french = build(tmp_path / "c.pdf", [("P", "Voir ESDC."), ("P", "ESDC encore.")])
+    assert undefined_acronyms(french) == []

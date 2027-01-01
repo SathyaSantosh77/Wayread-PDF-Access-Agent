@@ -440,5 +440,50 @@ def no_submit_button(path):
             "it, with a Submit button or plain instructions to print, save or email it."]
 
 
+ACRONYM = re.compile(r"\b[A-Z][A-Z&]{2,5}s?\b")
+KNOWN = {"USA", "PDF", "HTML", "URL", "CEO", "FAQ", "DNA", "RNA", "GDP", "COVID", "NATO", "ISBN", "DOI", "USD", "EUR",
+         "GBP", "CAD", "ETC", "APA", "NASA", "UNESCO", "OECD", "IMF", "WHO", "AIDS", "HIV", "LED", "GPS", "ATM"}
+ROMAN_WORD = re.compile(r"^(?=[IVXLC]+$)C{0,3}(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
+
+
+def undefined_acronyms(path):
+    """Acronyms (3 to 6 capitals, used at least twice) that are never written out: never in brackets after their words,
+    as in "Employment and Social Development Canada (ESDC)", and never followed by their words in brackets. Left out:
+    well-known ones (PDF, GDP...), roman numerals, words that also appear in ordinary letters (a TABLE heading),
+    lines written all in capitals, and documents not in English, where the rule was not tried."""
+    with pikepdf.open(path) as pdf:
+        if not str(pdf.Root.get("/Lang", "")).lower().startswith("en"):
+            return []
+    pages, first, uses, defined = [], {}, {}, set()
+    with pdfplumber.open(path) as pdf:
+        for page in pdf.pages:
+            pages.append(page.extract_text() or "")
+    everything = "\n".join(pages)
+    ordinary = set(re.findall(r"\b[A-Za-z][a-z]+\b", everything))
+    defined.update(re.findall(r"\(([A-Z][A-Z&]{2,5})s?[);,]", everything))     # (ERISA) or (ERISA; P.L. 93-406)
+    defined.update(m.group(1) for m in re.finditer(r"\b([A-Z][A-Z&]{2,5})s?\s*\(([A-Za-z][^()]{6,})\)", everything))
+    for number, text in enumerate(pages, start=1):
+        for line in text.splitlines():
+            words = line.split()
+            if not words or sum(1 for w in words if w.isupper()) > 0.6 * len(words):
+                continue                                     # a heading or banner in capitals
+            for found in ACRONYM.finditer(line):
+                word = found.group(0)
+                word = word[:-1] if word.endswith("s") else word
+                if (word in KNOWN or ROMAN_WORD.match(word) or ROMAN_WORD.match(word[:-1])      # IIIB: a section number
+                        or word.capitalize() in ordinary or word.lower() in ordinary):
+                    continue
+                first.setdefault(word, number)
+                uses[word] = uses.get(word, 0) + 1
+    missing = sorted((page, word) for word, page in first.items() if word not in defined and uses[word] >= 2)
+    if not missing:
+        return []
+    shown = ", ".join(f"{word} (page {page})" for page, word in missing[:12])
+    more = f" and {len(missing) - 12} more" if len(missing) > 12 else ""
+    return [f"{len(missing)} abbreviation(s) are never written out in full: {shown}{more}. A person should check "
+            "that each is spelled out where it is first used, unless readers all know it."]
+
+
 CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links,
-          no_page_numbers, no_running_header, form_looks, checked_fields, no_submit_button)
+          no_page_numbers, no_running_header, form_looks, checked_fields, no_submit_button,
+          undefined_acronyms)
