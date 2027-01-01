@@ -215,8 +215,9 @@ VAGUE = {"click here", "here", "click", "more", "read more", "learn more", "more
          "this link", "this", "details", "go", "cliquez ici", "ici", "plus", "en savoir plus", "lire la suite"}
 
 
-def link_words(path):
-    """[(page, words drawn under the link)] for every link annotation with words under it."""
+def link_words(path, with_looks=False):
+    """[(page, words drawn under the link)] for every link annotation with words under it. with_looks adds how the
+    link's letters look (see _looks)."""
     rects = {}
     with pikepdf.open(path) as pdf:
         for number, page in enumerate(pdf.pages, start=1):
@@ -236,8 +237,28 @@ def link_words(path):
                 inside = [w["text"] for w in words if w["x0"] >= x0 - 1 and w["x1"] <= x1 + 1
                           and w["top"] >= top - 2 and w["bottom"] <= bottom + 2]
                 if inside:
-                    found.append((number, " ".join(inside)))
+                    found.append((number, " ".join(inside)) if not with_looks else
+                                 (number, " ".join(inside), _looks(page, (x0 - 1, top - 2, x1 + 1, bottom + 2))))
     return found
+
+
+def _colour(char):
+    colour = char.get("non_stroking_color")
+    if isinstance(colour, (int, float)):
+        colour = (colour,)
+    return tuple(round(float(v), 2) for v in colour) if isinstance(colour, (tuple, list)) else None
+
+
+def _looks(page, box):
+    """(colours of the link's letters, True when a thin line is drawn just under them)."""
+    x0, top, x1, bottom = box
+    chars = [c for c in page.chars if c["x0"] >= x0 and c["x1"] <= x1 and c["top"] >= top and c["bottom"] <= bottom]
+    colours = {_colour(c) for c in chars}
+    low = max((c["bottom"] for c in chars), default=bottom)
+    lines = [shape for shape in page.lines + page.rects
+             if abs(shape["top"] - shape["bottom"]) < 2 and low - 2 <= shape["top"] <= low + 4
+             and shape["x0"] < x1 and shape["x1"] > x0]
+    return colours, bool(lines)
 
 
 def vague_links(path):
@@ -256,4 +277,25 @@ def vague_links(path):
             "for example \"the 2024 budget report\" instead of \"click here\"."]
 
 
-CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links)
+def hidden_links(path):
+    """Links drawn in the same colour as the page's ordinary text and not underlined, so a reader who sees the page
+    cannot tell they are links. The ordinary text colour is the commonest letter colour on that page. Lines of a table
+    of contents (with dot leaders) are left out: there the layout already shows they lead somewhere."""
+    body = {}
+    with pdfplumber.open(path) as pdf:
+        for number, page in enumerate(pdf.pages, start=1):
+            counts = {}
+            for char in page.chars:
+                counts[_colour(char)] = counts.get(_colour(char), 0) + 1
+            body[number] = max(counts, key=counts.get) if counts else None
+    hidden = [(page, words) for page, words, (colours, underlined) in link_words(path, with_looks=True)
+              if not underlined and colours == {body.get(page)} and "...." not in words]   # contents lines look like text by design
+    if not hidden:
+        return []
+    shown = "; ".join(f'page {page}: "{words[:40]}"' for page, words in hidden[:10])
+    more = f" and {len(hidden) - 10} more" if len(hidden) > 10 else ""
+    return [f"{len(hidden)} link(s) look like the text around them, with no underline and no other colour ({shown}{more}). "
+            "A person should check that readers can see they are links."]
+
+
+CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links)

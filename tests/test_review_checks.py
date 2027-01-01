@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import large_decoration, tables_without_headers, two_column_pages, untagged_lists, vague_links
+from pdfaccess.review_checks import hidden_links, large_decoration, tables_without_headers, two_column_pages, untagged_lists, vague_links
 from tagged import build
 
 
@@ -106,3 +106,31 @@ def test_links_that_say_nothing_are_listed_with_their_words(tmp_path):
 
 def test_links_that_name_their_target_are_not_listed(tmp_path):
     assert vague_links(_linked(tmp_path, ["The 2024 budget report", "www.example.org"])) == []
+
+
+def _styled_links(tmp_path, style):
+    from reportlab.pdfgen import canvas
+    path = str(tmp_path / "s.pdf")
+    c = canvas.Canvas(path, pagesize=(612, 792))
+    for row in range(5):
+        c.drawString(72, 700 - 20 * row, "Ordinary body text on this page")
+    text, y = "The 2024 budget report", 560
+    if style == "blue":
+        c.setFillColorRGB(0, 0, 1)
+    c.drawString(72, y, text)
+    width = c.stringWidth(text)
+    if style == "underlined":
+        c.line(72, y - 2, 72 + width, y - 2)
+    c.linkURL("https://example.org", (70, y - 3, 74 + width, y + 11))
+    c.save()
+    return path
+
+
+def test_a_link_that_looks_like_plain_text_is_listed(tmp_path):
+    lines = hidden_links(_styled_links(tmp_path, "plain"))
+    assert len(lines) == 1 and 'page 1: "The 2024 budget report"' in lines[0]
+
+
+def test_a_blue_or_underlined_link_is_not_listed(tmp_path):
+    assert hidden_links(_styled_links(tmp_path, "blue")) == []
+    assert hidden_links(_styled_links(tmp_path, "underlined")) == []
