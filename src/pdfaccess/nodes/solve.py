@@ -1,9 +1,10 @@
 
+from .bookmarks import bookmarks
 from .metadata import metadata
 from .placeholders import placeholders
 from .validate import validate
 
-STEPS = (metadata, placeholders, validate)
+STEPS = (metadata, placeholders, bookmarks, validate)
 
 
 def solve(state):
