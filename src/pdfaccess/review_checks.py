@@ -172,4 +172,43 @@ def untagged_lists(path):
             f"say how many items there are ({pages_text(pages)}). A person should check them."]
 
 
-CHECKS = (tables_without_headers, large_decoration, untagged_lists)
+def _two_columns(words, width):
+    """True when the words form two columns: a clear vertical gap in the middle band of the page that almost no
+    line of text crosses, with at least 8 lines of text on each side of it."""
+    lines = {}
+    for word in words:
+        lines.setdefault(round(word["top"] / 3), []).append(word)
+    if len(lines) < 16:
+        return False
+    step = 2
+    for gap in range(int(width * 0.35), int(width * 0.65), step):
+        crossing = sum(1 for line in lines.values() if any(w["x0"] < gap + 6 and w["x1"] > gap - 6 for w in line))
+        if crossing > 0.05 * len(lines):
+            continue
+        left = sum(1 for line in lines.values() if sum(1 for w in line if w["x1"] < gap) >= 3)
+        right = sum(1 for line in lines.values() if sum(1 for w in line if w["x0"] > gap) >= 3)
+        if left >= 8 and right >= 8:
+            return True
+    return False
+
+
+def two_column_pages(path):
+    """Pages laid out in two columns, where the reading order most often goes wrong (across instead of down)."""
+    pages = []
+    with pdfplumber.open(path) as pdf:
+        for number, page in enumerate(pdf.pages, start=1):
+            words = page.extract_words()
+            if not _two_columns(words, float(page.width)):
+                continue
+            boxes = [table.bbox for table in page.find_tables()]          # a table's columns are not text columns
+            words = [w for w in words if not any(x0 <= w["x0"] and w["x1"] <= x1 and top <= w["top"] and w["bottom"] <= bottom
+                                                 for x0, top, x1, bottom in boxes)]
+            if _two_columns(words, float(page.width)):
+                pages.append(number)
+    if not pages:
+        return []
+    return [f"{len(pages)} page(s) look like they have two columns ({pages_text(pages)}). A person should check that "
+            "a screen reader reads each column from top to bottom before the next."]
+
+
+CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages)

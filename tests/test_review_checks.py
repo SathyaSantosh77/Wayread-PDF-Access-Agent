@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import large_decoration, tables_without_headers, untagged_lists
+from pdfaccess.review_checks import large_decoration, tables_without_headers, two_column_pages, untagged_lists
 from tagged import build
 
 
@@ -63,3 +63,24 @@ def test_a_real_list_or_a_single_numbered_line_is_not_listed(tmp_path):
     real = [("L", [("LI", [("LBody", "\u2022 apples")]), ("LI", [("LBody", "\u2022 pears")])])]
     assert untagged_lists(build(tmp_path / "a.pdf", real)) == []
     assert untagged_lists(build(tmp_path / "b.pdf", [("P", "1. Only one numbered line"), ("P", "Ordinary text")])) == []
+
+
+def _column_page(tmp_path, columns):
+    from reportlab.pdfgen import canvas
+    path = str(tmp_path / "c.pdf")
+    c = canvas.Canvas(path, pagesize=(612, 792))
+    for row in range(30):
+        y = 740 - 20 * row
+        if columns == 2:
+            c.drawString(60, y, "left column words here ok")
+            c.drawString(330, y, "right column words here ok")
+        else:
+            c.drawString(60, y, "one wide line of words that runs right across the whole page from side to side")
+    c.save()
+    return path
+
+
+def test_a_two_column_page_is_listed_and_a_one_column_page_is_not(tmp_path):
+    lines = two_column_pages(_column_page(tmp_path, 2))
+    assert len(lines) == 1 and "(page 1)" in lines[0]
+    assert two_column_pages(_column_page(tmp_path, 1)) == []
