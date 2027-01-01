@@ -43,6 +43,32 @@ def detect_language_confident(path, pages=3):
     return best.lang, best.prob, characters
 
 
+MIN_PASSAGE_LETTERS = 40         # shorter than this, a paragraph's language cannot be told reliably
+MIN_PASSAGE_PROB = 0.95          # and the guess must be this sure before a paragraph gets a language of its own
+
+
+def find_other_languages(path, document_lang):
+    """Paragraphs written in another language than the document, when long enough to be sure:
+    [{"objgen", "page", "lang"}]. A quote in French inside an English file, for example."""
+    try:
+        from langdetect import DetectorFactory, detect_langs
+    except ImportError:
+        return []
+    from .carry_over import read_text_tags               # here, not at the top: carry_over imports this module
+    DetectorFactory.seed = 0
+    found = []
+    for tag in read_text_tags(path):
+        if tag["kind"] != "/P" or sum(ch.isalpha() for ch in tag["text"]) < MIN_PASSAGE_LETTERS:
+            continue
+        try:
+            best = detect_langs(tag["text"])[0]
+        except Exception:
+            continue
+        if best.prob >= MIN_PASSAGE_PROB and _primary(best.lang) != _primary(document_lang):
+            found.append({"objgen": tag["objgen"], "page": tag["page"], "lang": best.lang})
+    return found
+
+
 def _primary(lang):
     """The language part of a tag: "en-GB" -> "en", "EN-us" -> "en", "zh-cn" -> "zh"."""
     return str(lang).split("-")[0].lower()
