@@ -211,4 +211,49 @@ def two_column_pages(path):
             "a screen reader reads each column from top to bottom before the next."]
 
 
-CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages)
+VAGUE = {"click here", "here", "click", "more", "read more", "learn more", "more info", "more information", "link",
+         "this link", "this", "details", "go", "cliquez ici", "ici", "plus", "en savoir plus", "lire la suite"}
+
+
+def link_words(path):
+    """[(page, words drawn under the link)] for every link annotation with words under it."""
+    rects = {}
+    with pikepdf.open(path) as pdf:
+        for number, page in enumerate(pdf.pages, start=1):
+            for annot in page.obj.get("/Annots", []):
+                if isinstance(annot, pikepdf.Dictionary) and annot.get("/Subtype") == "/Link" and "/Rect" in annot:
+                    x0, y0, x1, y1 = [float(v) for v in annot.Rect]
+                    rects.setdefault(number, []).append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+    found = []
+    with pdfplumber.open(path) as pdf:
+        for number, boxes in rects.items():
+            page = pdf.pages[number - 1]
+            words = page.extract_words()
+            bottom_y = float(page.mediabox[1]) if hasattr(page, "mediabox") else 0
+            top_y = float(page.height) + bottom_y
+            for x0, y0, x1, y1 in boxes:
+                top, bottom = top_y - y1, top_y - y0
+                inside = [w["text"] for w in words if w["x0"] >= x0 - 1 and w["x1"] <= x1 + 1
+                          and w["top"] >= top - 2 and w["bottom"] <= bottom + 2]
+                if inside:
+                    found.append((number, " ".join(inside)))
+    return found
+
+
+def vague_links(path):
+    """Links whose words say nothing about where they go ("click here", "more"), read out of context by a screen
+    reader's list of links."""
+    vague = []
+    for page, words in link_words(path):
+        plain = re.sub(r"[^\w\s]", "", words.lower()).strip()
+        if plain in VAGUE:
+            vague.append((page, words))
+    if not vague:
+        return []
+    shown = "; ".join(f'page {page}: "{words}"' for page, words in vague[:10])
+    more = f" and {len(vague) - 10} more" if len(vague) > 10 else ""
+    return [f"{len(vague)} link(s) say nothing about where they go ({shown}{more}). A person should reword them, "
+            "for example \"the 2024 budget report\" instead of \"click here\"."]
+
+
+CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links)

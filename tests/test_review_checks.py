@@ -1,7 +1,7 @@
 from pdfaccess.nodes.review_checks import review_checks
 import pikepdf
 
-from pdfaccess.review_checks import large_decoration, tables_without_headers, two_column_pages, untagged_lists
+from pdfaccess.review_checks import large_decoration, tables_without_headers, two_column_pages, untagged_lists, vague_links
 from tagged import build
 
 
@@ -84,3 +84,25 @@ def test_a_two_column_page_is_listed_and_a_one_column_page_is_not(tmp_path):
     lines = two_column_pages(_column_page(tmp_path, 2))
     assert len(lines) == 1 and "(page 1)" in lines[0]
     assert two_column_pages(_column_page(tmp_path, 1)) == []
+
+
+def _linked(tmp_path, texts):
+    from reportlab.pdfgen import canvas
+    path = str(tmp_path / "l.pdf")
+    c = canvas.Canvas(path, pagesize=(612, 792))
+    for row, text in enumerate(texts):
+        y = 700 - 30 * row
+        c.drawString(72, y, text)
+        c.linkURL("https://example.org", (70, y - 3, 74 + c.stringWidth(text), y + 11))
+    c.save()
+    return path
+
+
+def test_links_that_say_nothing_are_listed_with_their_words(tmp_path):
+    lines = vague_links(_linked(tmp_path, ["Click here", "The 2024 budget report", "more"]))
+    assert len(lines) == 1 and lines[0].startswith("2 link(s) say nothing")
+    assert 'page 1: "Click here"' in lines[0] and 'page 1: "more"' in lines[0]
+
+
+def test_links_that_name_their_target_are_not_listed(tmp_path):
+    assert vague_links(_linked(tmp_path, ["The 2024 budget report", "www.example.org"])) == []
