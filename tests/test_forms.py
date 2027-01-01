@@ -1,7 +1,10 @@
 """Tests for the form field fixers. The PDFs are built here, so no sample file is needed."""
+import os
+
 import pikepdf
 
 from pdfaccess.fixers.forms import _field_type, split_form_tags, tag_form_fields
+from pdfaccess.nodes.form_fields import form_fields
 
 TEXT = b"BT /F1 12 Tf 72 700 Td (Last name) Tj ET /P <</MCID 0>> BDC BT /F1 12 Tf 72 650 Td (Spouse) Tj ET EMC"
 
@@ -124,7 +127,7 @@ def _buttons(tmp_path, words, fields):
                                                 ParentTreeNextKey=0))
     document.P = root
     pdf.Root.StructTreeRoot = root
-    pdf.Root.AcroForm = pikepdf.Dictionary(Fields=pikepdf.Array([group] if group else widgets))
+    pdf.Root.AcroForm = pikepdf.Dictionary(Fields=pikepdf.Array([w for w in widgets if "/Parent" not in w] + ([group] if group else [])))
     path = str(tmp_path / "b.pdf")
     pdf.save(path)
     return path
@@ -166,3 +169,67 @@ def test_the_field_type_is_found_on_a_parent_field(tmp_path):
     parent = pikepdf.Dictionary(FT=pikepdf.Name.Btn)
     assert _field_type(pikepdf.Dictionary(Parent=pikepdf.Dictionary(Parent=parent))) == "/Btn"
     assert _field_type(pikepdf.Dictionary()) is None
+
+
+def _tagged_as_annotation(path):
+    """What the tagger does to an untagged file: each field in a Form tag whose Alt, and the widget's Contents,
+    say only 'Annotation'."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        root = pdf.Root.StructTreeRoot
+        tree = pikepdf.NumberTree(root.ParentTree)
+        page = pdf.pages[0]
+        for key, widget in enumerate(page.Annots):
+            form = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Form, P=root.K,
+                                                        Pg=page.obj, Alt=pikepdf.String("Annotation"),
+                                                        K=pikepdf.Dictionary(Type=pikepdf.Name.OBJR, Obj=widget, Pg=page.obj)))
+            root.K.K.append(form)
+            widget.StructParent, widget.Contents = key, pikepdf.String("Annotation")
+            tree[key] = form
+        root.ParentTreeNextKey = len(page.Annots)
+        pdf.save(path)
+    return path
+
+
+def test_a_field_the_tagger_called_annotation_gets_its_real_name_everywhere(tmp_path):
+    path = _tagged_as_annotation(_buttons(tmp_path, [(40, 702, "City")], [([80, 698, 250, 714], "/Tx", 0)]))
+    assert tag_form_fields(path) == (1, [])
+    with pikepdf.open(path) as pdf:
+        widget = pdf.pages[0].Annots[0]
+        form = pikepdf.NumberTree(pdf.Root.StructTreeRoot.ParentTree)[int(widget.StructParent)]
+        assert str(widget.TU) == "City" and str(form.Alt) == "City" and str(widget.Contents) == "City"
+    assert tag_form_fields(path) == (0, [])                     # named once; the next round changes nothing
+
+
+def test_an_annotation_field_with_no_clear_label_or_in_a_radio_group_is_listed_not_named_after_its_id(tmp_path):
+    path = _tagged_as_annotation(_buttons(tmp_path, [(40, 702, "City"), (96, 652, "Yes")],
+                                          [([80, 698, 250, 714], "/Tx", 0), ([300, 400, 400, 420], "/Tx", 0),
+                                           ([80, 650, 92, 662], "/Btn", 32768)]))
+    fixed, notes = tag_form_fields(path)
+    assert fixed == 1 and "2 form field(s) have no description" in notes[0]
+    assert _descriptions(path) == ["City", "", ""]              # never the field id ("f1", "choice")
+    with pikepdf.open(path) as pdf:
+        assert str(pdf.pages[0].Annots[1].Contents) == "Annotation"
+
+
+def test_the_solve_step_leaves_a_file_without_form_fields_untouched(tmp_path):
+    path = _buttons(tmp_path, [(40, 702, "Just text")], [])
+    before = os.path.getmtime(path), open(path, "rb").read()
+    assert form_fields({"working_pdf": path}) == {"notes": []}
+    assert (os.path.getmtime(path), open(path, "rb").read()) == before
+
+
+def test_the_solve_step_names_fields_and_says_so(tmp_path):
+    path = _tagged_as_annotation(_buttons(tmp_path, [(40, 702, "City")], [([80, 698, 250, 714], "/Tx", 0)]))
+    notes = form_fields({"working_pdf": path})["notes"]
+    assert "1 tag(s) or name(s) added" in notes[0] and _descriptions(path) == ["City"]
+
+
+def test_a_field_with_a_real_description_gets_it_on_its_annotation_tag_too(tmp_path):
+    path = _pdf(tmp_path, [([300, 400, 400, 420], 0, "Postal code")])
+    _tagged_as_annotation(path)
+    assert tag_form_fields(path) == (1, [])
+    with pikepdf.open(path) as pdf:
+        widget = pdf.pages[0].Annots[0]
+        form = pikepdf.NumberTree(pdf.Root.StructTreeRoot.ParentTree)[int(widget.StructParent)]
+        assert str(widget.TU) == "Postal code" and str(form.Alt) == "Postal code"
+    assert tag_form_fields(path) == (0, [])

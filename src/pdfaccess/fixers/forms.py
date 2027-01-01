@@ -147,6 +147,16 @@ def _field_type(field):
     return None
 
 
+def _name(field, annot, tag, words):
+    """Give the field its description (TU), and put the same words in place of the tagger's "Annotation" on its
+    Form tag (Alt) and widget (Contents), so a screen reader says the real name wherever it looks."""
+    field["/TU"] = pikepdf.String(words)
+    if tag is not None and "/Alt" in tag:
+        tag["/Alt"] = pikepdf.String(words)
+    if str(annot.get("/Contents", "")).strip().lower() == "annotation":
+        annot["/Contents"] = pikepdf.String(words)
+
+
 def tag_form_fields(path):
     """Give each visible field that has no Form tag one, in reading order, and a description (TU) from its clear label
     when it has none. Returns (how many fields changed, notes for the log)."""
@@ -169,7 +179,14 @@ def tag_form_fields(path):
                     continue                                    # not a field, or hidden
                 field = annot if "/T" in annot else annot.get("/Parent", annot)
                 tag = tree[int(annot.StructParent)] if int(annot.get("/StructParent", -1)) in known else None
-                described = str(field.get("/TU", "")).strip() or (tag is not None and str(tag.get("/Alt", "")).strip())
+                alt = str(tag.get("/Alt", "")).strip() if tag is not None else ""
+                tu = str(field.get("/TU", "")).strip()
+                if alt.lower() == "annotation":                 # the tagger's stand-in on untagged files: no description
+                    alt = ""
+                    if tu:                                      # the field has real words: put them on its tag too
+                        _name(field, annot, tag, tu)
+                        named += 1
+                described = tu or alt
                 field_type = _field_type(annot)
                 ff = int(field.get("/Ff", 0))
                 pushbutton = ff & 65536                                  # its label is drawn on the button itself
@@ -178,7 +195,7 @@ def tag_form_fields(path):
                 if not described and pushbutton:
                     word = _animate_word(str(field.get("/T", "")))
                     if word:
-                        field["/TU"] = pikepdf.String(word)
+                        _name(field, annot, tag, word)
                         named += 1
                     else:
                         unnamed.append(number + 1)
@@ -187,7 +204,7 @@ def tag_form_fields(path):
                 elif not described:                             # never replaces a description the field already has
                     label = _label(plumber.pages[number], [float(v) for v in annot.Rect], right_first=checkbox)
                     if label:
-                        field["/TU"] = pikepdf.String(label)
+                        _name(field, annot, tag, label)
                         named += 1
                     else:
                         unnamed.append(number + 1)

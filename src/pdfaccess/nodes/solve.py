@@ -1,10 +1,11 @@
 
 from .bookmarks import bookmarks
+from .form_fields import form_fields
 from .metadata import metadata
 from .placeholders import placeholders
 from .validate import validate
 
-STEPS = (metadata, placeholders, bookmarks, validate)
+STEPS = (metadata, form_fields, placeholders, bookmarks, validate)
 
 
 def solve(state):
