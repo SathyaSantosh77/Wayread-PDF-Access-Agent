@@ -397,5 +397,22 @@ def form_looks(path):
             "the field in focus can be seen, that each label stays visible, and that the borders and text are easy to see."]
 
 
+def checked_fields(path):
+    """Fields with a rule that checks what is typed (a validate or keystroke action), so a person can test that a wrong
+    entry gives a clear error message."""
+    with pikepdf.open(path) as pdf:
+        names = []
+        for name, _, _, field, pages in fields(pdf):
+            holders = [field] + [kid for kid in field.get("/Kids", []) if isinstance(kid, pikepdf.Dictionary)]
+            actions = [h.get("/AA") for h in holders if isinstance(h.get("/AA"), pikepdf.Dictionary)]
+            if any("/V" in a or "/K" in a for a in actions):
+                names.append(f"{name} (page {pages[0]})" if pages else name)
+    if not names:
+        return []
+    shown = ", ".join(names[:10]) + (f" and {len(names) - 10} more" if len(names) > 10 else "")
+    return [f"{len(names)} form field(s) check what is typed: {shown}. A person should type something wrong in each "
+            "and check that the error message says clearly what to fix."]
+
+
 CHECKS = (tables_without_headers, large_decoration, untagged_lists, two_column_pages, vague_links, hidden_links,
-          no_page_numbers, no_running_header, form_looks)
+          no_page_numbers, no_running_header, form_looks, checked_fields)
