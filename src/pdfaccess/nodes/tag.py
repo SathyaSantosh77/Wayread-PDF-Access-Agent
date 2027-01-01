@@ -17,6 +17,8 @@ from ..palettes import restore_palettes
 JAVA_TOO_OLD = ("Automatic tagging failed because your Java is too old. The tagging tool needs "
                 "Java 11 or newer. Install Temurin 21 from adoptium.net (tick 'Set JAVA_HOME' and "
                 "'Add to PATH'), open a new terminal, and run 'pdfaccess check' to confirm.")
+TAGGER_TOO_NEW = ("Automatic tagging failed because this opendataloader-pdf version is too new: from 2.6 it no longer "
+                  "writes tagged PDFs. Run: python -m pip install \"opendataloader-pdf<2.6\"")
 JAVA_MISSING = ("Automatic tagging failed because Java is not installed. The tagging tool needs "
                 "Java 11 or newer. Install Temurin 21 from adoptium.net (tick 'Add to PATH').")
 
@@ -59,6 +61,8 @@ def tag(state):
     if code != 0 or not os.path.exists(produced):
         if "UnsupportedClassVersionError" in output:
             raise RuntimeError(JAVA_TOO_OLD)
+        if "tagged-pdf is removed" in output:
+            raise RuntimeError(TAGGER_TOO_NEW)
         if "java: command not found" in output:
             raise RuntimeError(JAVA_MISSING)
         raise RuntimeError("Automatic tagging failed: " + output.strip()[-300:])

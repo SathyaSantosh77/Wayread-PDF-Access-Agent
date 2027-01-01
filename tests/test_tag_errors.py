@@ -24,6 +24,15 @@ def test_old_java_is_named_in_plain_words(monkeypatch, tmp_path):
     assert "Java is too old" in str(error.value) and "Temurin" in str(error.value)
 
 
+def test_a_tagger_too_new_to_write_tagged_pdfs_says_how_to_go_back(monkeypatch, tmp_path):
+    monkeypatch.setattr(tag_module.shutil, "which", lambda name: "odl")
+    removed = Result(2, stdout="--format tagged-pdf is removed. The tagged PDF output moved to OpenDataLoader Accessure")
+    monkeypatch.setattr(tag_module.subprocess, "run", lambda *a, **k: removed)
+    with pytest.raises(RuntimeError) as error:
+        tag_module.tag(_state(tmp_path))
+    assert "too new" in str(error.value) and 'pip install "opendataloader-pdf<2.6"' in str(error.value)
+
+
 def test_other_failures_keep_the_tool_output(monkeypatch, tmp_path):
     monkeypatch.setattr(tag_module.shutil, "which", lambda name: "odl")
     monkeypatch.setattr(tag_module.subprocess, "run", lambda *a, **k: Result(1, stderr="something else broke"))
