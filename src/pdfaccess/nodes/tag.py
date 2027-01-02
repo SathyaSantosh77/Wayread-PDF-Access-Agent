@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 
+from ..inline_forms import inline_tagged_forms
 from ..palettes import restore_palettes
 
 JAVA_TOO_OLD = ("Automatic tagging failed because your Java is too old. The tagging tool needs "
@@ -77,4 +78,11 @@ def tag(state):
     if failed:
         notes.append(f"{failed} picture(s) have a damaged colour table that could not be repaired. "
                      "Adobe Acrobat may report an error on those pages.")
+    try:
+        moved = inline_tagged_forms(produced)
+    except Exception:                          # the file stays as the tagger wrote it
+        moved = 0
+    if moved:
+        notes.append(f"Moved the tagged text of {moved} drawing block(s) into their pages, because Adobe Acrobat does "
+                     "not give a screen reader the words of tagged text inside such blocks.")
     return {"working_pdf": produced, "notes": notes}
