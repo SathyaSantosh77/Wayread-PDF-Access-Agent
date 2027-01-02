@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 
+from ..false_headings import demote_false_headings
 from ..inline_forms import inline_tagged_forms
 from ..palettes import restore_palettes
 
@@ -85,4 +86,11 @@ def tag(state):
     if moved:
         notes.append(f"Moved the tagged text of {moved} drawing block(s) into their pages, because Adobe Acrobat does "
                      "not give a screen reader the words of tagged text inside such blocks.")
+    try:
+        demoted = demote_false_headings(produced)
+    except Exception:                          # the tagger's headings stay as they are
+        demoted = []
+    if demoted:
+        notes.append(f"Made {len(demoted)} tag(s) the tagger had marked as headings into plain text: rotated margin "
+                     "text, figure and table captions, and words inside charts and tables are not section headings.")
     return {"working_pdf": produced, "notes": notes}
