@@ -83,3 +83,22 @@ def test_an_actual_text_with_other_letters_is_not_used_for_bookmarks(tmp_path):
     from pdfaccess.nodes.carry_over import read_headings
     path = _page(tmp_path / "a.pdf", "[(Key) -400 (Messages)] TJ", extra={"ActualText": pikepdf.String("Summary")})
     assert [h["text"] for h in read_headings(path)] == ["KeyMessages"]
+
+
+def test_a_headings_text_leaves_out_a_block_that_reuses_its_marked_content_number(tmp_path):
+    from pdfaccess.nodes.carry_over import read_headings
+    path = _page(tmp_path / "a.pdf", "(Key Messages) Tj")
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:        # a side stamp drawn in a block, also MCID 0
+        page = pdf.pages[0]
+        stamp = pdf.make_stream(b"/P <</MCID 0>> BDC BT /F1 8 Tf 20 100 Td (Public Disclosure) Tj ET EMC")
+        stamp.Type, stamp.Subtype, stamp.BBox = Name.XObject, Name.Form, Array([0, 0, 612, 792])
+        stamp.Resources, stamp.StructParents = page.Resources, 1
+        page.Resources.XObject = Dictionary(X1=stamp)
+        page.Contents = pdf.make_stream(page.Contents.read_bytes() + b" q /X1 Do Q")
+        document = pdf.Root.StructTreeRoot.K
+        para = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.P, P=document, Pg=page.obj,
+                                            K=Dictionary(Type=Name.MCR, MCID=0, Stm=stamp, Pg=page.obj)))
+        document.K.append(para)
+        pdf.Root.StructTreeRoot.ParentTree.Nums.extend([1, pdf.make_indirect(Array([para]))])
+        pdf.save(path)
+    assert [h["text"] for h in read_headings(path)] == ["Key Messages"]

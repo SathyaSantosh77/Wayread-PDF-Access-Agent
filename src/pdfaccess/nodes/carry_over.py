@@ -223,27 +223,52 @@ def _text_tags(pdf):
 
 def read_headings(path):
     """Every heading in reading order: [{"level", "text", "page", "top"}]. A heading's ActualText is its text when it
-    holds the same letters (it only adds the spaces between words)."""
-    with pikepdf.open(path) as pdf:
-        tags = [tag for tag in _text_tags(pdf) if re.fullmatch(r"/H\d?", tag["kind"]) and tag["marks"]]
+    holds the same letters (it only adds the spaces between words). Letters are found through the tag that owns them,
+    so letters of a drawing block that shares marked-content numbers with the page are never mixed in."""
+    from ..tag_glyphs import tag_glyphs
+    glyphs = tag_glyphs(path)
     headings = []
-    with pdfplumber.open(path) as pdf:
+    with pikepdf.open(path) as pdf, pdfplumber.open(path) as plumber:
+        tags = [tag for tag in _text_tags(pdf) if re.fullmatch(r"/H\d?", tag["kind"]) and tag["marks"]]
         for tag in tags:
-            pages = {mark[0] for mark in tag["marks"]}
-            if len(pages) != 1 or None in pages:
+            chars = sorted(_tag_letters(pdf.get_object(tag["objgen"]), glyphs, set()),
+                           key=lambda c: (c["page_number"], c["order"])) or _page_letters(tag, plumber)
+            pages = {c["page_number"] for c in chars}
+            if len(pages) != 1:
                 continue
             page_number = pages.pop()
-            mcids = set(mark[1] for mark in tag["marks"] if mark[0] == page_number)
-            chars = [char for char in pdf.pages[page_number - 1].chars if char.get("mcid") in mcids]
             text = " ".join("".join(c["text"] for c in chars).split())
             if text and tag["actual"] and " ".join(tag["actual"].split()).replace(" ", "") == text.replace(" ", ""):
                 text = " ".join(tag["actual"].split())       # the same letters with the spaces the page leaves out
             if not text:
                 continue
-            top = min((char["top"] for char in chars), default=None)
+            top = min(char["top"] for char in chars)
             level = int(tag["kind"][2]) if len(tag["kind"]) > 2 else 1
             headings.append({"level": level, "text": text, "page": page_number, "top": top})
     return headings
+
+
+def _page_letters(tag, plumber):
+    """For a file with no parent tree: the letters of the tag's marked content, matched by page and number."""
+    pages = {mark[0] for mark in tag["marks"]}
+    if len(pages) != 1 or None in pages:
+        return []
+    page_number = pages.pop()
+    mcids = {mark[1] for mark in tag["marks"] if mark[0] == page_number}
+    return [char for char in plumber.pages[page_number - 1].chars if char.get("mcid") in mcids]
+
+
+def _tag_letters(node, glyphs, seen):
+    """The letters of a tag and of every tag inside it."""
+    if node.objgen in seen:
+        return []
+    seen.add(node.objgen)
+    out = list(glyphs.get(node.objgen, []))
+    kids = node.get("/K")
+    for kid in (list(kids) if isinstance(kids, pikepdf.Array) else [kids]):
+        if isinstance(kid, pikepdf.Dictionary) and "/S" in kid:
+            out += _tag_letters(kid, glyphs, seen)
+    return out
 
 
 def read_text_tags(path):

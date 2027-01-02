@@ -80,7 +80,7 @@ def _owners(pdf):
 
 
 def tag_glyphs(path):
-    """{tag object number: [letter dicts from pdfplumber, each with page_number]} for every tag that holds letters
+    """{tag object number: [letter dicts from pdfplumber, each with page_number and its drawing order]} for every tag that holds letters
     directly. A letter in an artifact or in no marked content is left out."""
     found = {}
     with pikepdf.open(path) as pdf:
@@ -89,7 +89,8 @@ def tag_glyphs(path):
             return found
         with _streams_recorded(), pdfplumber.open(path) as doc:
             for number, page in enumerate(doc.pages, start=1):
-                for char in page.chars:
+                for order, char in enumerate(page.chars):
+                    char["order"] = order                      # drawing order on its page
                     mcid = char.get("mcid")
                     if mcid is None:
                         continue
