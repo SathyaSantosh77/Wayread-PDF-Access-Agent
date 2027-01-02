@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 from ..false_headings import demote_false_headings
+from ..heading_spaces import add_heading_spaces
 from ..inline_forms import inline_tagged_forms
 from ..numbered_headings import promote_numbered_sections
 from ..palettes import restore_palettes
@@ -101,4 +102,11 @@ def tag(state):
     if demoted:
         notes.append(f"Made {len(demoted)} tag(s) the tagger had marked as headings into plain text: rotated margin "
                      "text, figure and table captions, and words inside charts and tables are not section headings.")
+    try:
+        spaced = add_heading_spaces(produced)
+    except Exception:                          # the headings read as the page draws them
+        spaced = []
+    if spaced:
+        notes.append(f"Gave {len(spaced)} heading(s) the spaces between their words, measured from the gaps between "
+                     "the letters, because the page places those words without drawing a space.")
     return {"working_pdf": produced, "notes": notes}
