@@ -14,6 +14,7 @@ import sys
 
 from ..false_headings import demote_false_headings
 from ..inline_forms import inline_tagged_forms
+from ..numbered_headings import promote_numbered_sections
 from ..palettes import restore_palettes
 
 JAVA_TOO_OLD = ("Automatic tagging failed because your Java is too old. The tagging tool needs "
@@ -86,6 +87,13 @@ def tag(state):
     if moved:
         notes.append(f"Moved the tagged text of {moved} drawing block(s) into their pages, because Adobe Acrobat does "
                      "not give a screen reader the words of tagged text inside such blocks.")
+    try:
+        promoted = promote_numbered_sections(produced)
+    except Exception:                          # the tagger's lists stay as they are
+        promoted = []
+    if promoted:
+        notes.append(f"Made {len(promoted)} numbered section title(s) the tagger had tagged as a one-item list into "
+                     "headings, at the level of the file's other headings numbered the same way and in the same font.")
     try:
         demoted = demote_false_headings(produced)
     except Exception:                          # the tagger's headings stay as they are
