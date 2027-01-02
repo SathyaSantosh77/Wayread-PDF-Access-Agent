@@ -68,3 +68,18 @@ def test_an_untagged_file_is_left_alone(tmp_path):
     pdf.add_blank_page()
     pdf.save(str(tmp_path / "a.pdf"))
     assert add_heading_spaces(str(tmp_path / "a.pdf")) == []
+
+
+def test_bookmarks_take_the_spaced_heading_text(tmp_path):
+    from pdfaccess.nodes.bookmarks import bookmarks
+    path = _page(tmp_path / "a.pdf", "[(T) 82 (rigonometry:) -435 (Bea) 27 (rings)] TJ")
+    add_heading_spaces(path)
+    bookmarks({"working_pdf": path})
+    with pikepdf.open(path) as pdf, pdf.open_outline() as outline:
+        assert [item.title for item in outline.root] == ["Trigonometry: Bearings"]
+
+
+def test_an_actual_text_with_other_letters_is_not_used_for_bookmarks(tmp_path):
+    from pdfaccess.nodes.carry_over import read_headings
+    path = _page(tmp_path / "a.pdf", "[(Key) -400 (Messages)] TJ", extra={"ActualText": pikepdf.String("Summary")})
+    assert [h["text"] for h in read_headings(path)] == ["KeyMessages"]

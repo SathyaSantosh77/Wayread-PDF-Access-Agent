@@ -213,7 +213,8 @@ def _text_tags(pdf):
         refs = []
         _mcids(node.get("/K"), page, refs)
         marks = [(page_numbers.get(pg.objgen) if isinstance(pg, pikepdf.Dictionary) else None, mcid) for pg, mcid in refs]
-        tags.append({"objgen": node.objgen, "kind": resolve(str(node.S)), "marks": marks})
+        actual = str(node.ActualText) if "/ActualText" in node else None
+        tags.append({"objgen": node.objgen, "kind": resolve(str(node.S)), "marks": marks, "actual": actual})
         walk(node.get("/K"), page)
 
     if tree is not None:
@@ -221,7 +222,8 @@ def _text_tags(pdf):
     return tags
 
 def read_headings(path):
-    """Every heading in reading order: [{"level", "text", "page", "top"}]"""
+    """Every heading in reading order: [{"level", "text", "page", "top"}]. A heading's ActualText is its text when it
+    holds the same letters (it only adds the spaces between words)."""
     with pikepdf.open(path) as pdf:
         tags = [tag for tag in _text_tags(pdf) if re.fullmatch(r"/H\d?", tag["kind"]) and tag["marks"]]
     headings = []
@@ -234,6 +236,8 @@ def read_headings(path):
             mcids = set(mark[1] for mark in tag["marks"] if mark[0] == page_number)
             chars = [char for char in pdf.pages[page_number - 1].chars if char.get("mcid") in mcids]
             text = " ".join("".join(c["text"] for c in chars).split())
+            if text and tag["actual"] and " ".join(tag["actual"].split()).replace(" ", "") == text.replace(" ", ""):
+                text = " ".join(tag["actual"].split())       # the same letters with the spaces the page leaves out
             if not text:
                 continue
             top = min((char["top"] for char in chars), default=None)
